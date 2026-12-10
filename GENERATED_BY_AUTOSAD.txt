@@ -1,0 +1,5 @@
+generated_by: autosad
+project_id: 310
+project_slug: donor-management-platform
+template: donor_management
+generated_at: 2026-12-10T13:59:58.816710+00:00

@@ -1,0 +1,548 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignKind {
+  PROGRAM
+  APPEAL
+}
+
+enum PublishStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+enum PaymentMethod {
+  CARD
+  BANK_TRANSFER
+  CHECK
+  CASH
+  WIRE
+}
+
+enum DonationSource {
+  ONLINE
+  OFFLINE
+  RECURRING
+}
+
+enum DonationStatus {
+  PENDING_REVIEW
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  REJECTED
+}
+
+enum Dedication {
+  NONE
+  HONOR
+  MEMORY
+}
+
+enum Frequency {
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+enum PlanStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+enum ReceiptStatus {
+  ISSUED
+  VOIDED
+}
+
+enum PayoutStatus {
+  PENDING
+  RECONCILED
+  DISCREPANCY
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum SignupStatus {
+  SIGNED_UP
+  ATTENDED
+  NO_SHOW
+  CANCELLED
+}
+
+enum StaffRole {
+  PORTAL_ADMIN
+  FINANCE_ADMIN
+  VOLUNTEER_COORDINATOR
+}
+
+enum OutboxStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+model Organization {
+  id            Int               @id @default(autoincrement())
+  slug          String            @unique @db.VarChar(80)
+  name          String            @db.VarChar(160)
+  legalName     String            @map("legal_name") @db.VarChar(200)
+  taxId         String            @map("tax_id") @db.VarChar(64)
+  description   String            @db.Text
+  email         String            @db.VarChar(255)
+  phone         String            @db.VarChar(64)
+  website       String?           @db.VarChar(255)
+  addressLine1  String            @map("address_line1") @db.VarChar(255)
+  city          String            @db.VarChar(120)
+  region        String            @db.VarChar(120)
+  postalCode    String            @map("postal_code") @db.VarChar(32)
+  country       String            @db.VarChar(80)
+  color         String            @default("#137A43") @db.VarChar(9)
+  icon          String            @default("heart") @db.VarChar(24)
+  receiptNote   String            @map("receipt_note") @db.Text
+  feePercent    Decimal           @default(2.9) @map("fee_percent") @db.Decimal(5, 2)
+  feeFixedCents Int               @default(30) @map("fee_fixed_cents")
+  isActive      Boolean           @default(true) @map("is_active")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  campaigns     Campaign[]
+  designations  Designation[]
+  donations     Donation[]
+  plans         RecurringPlan[]
+  receipts      TaxReceipt[]
+  statements    AnnualStatement[]
+  payouts       Payout[]
+  events        Event[]
+  shifts        VolunteerShift[]
+  staff         StaffUser[]
+  followers     OrgFollow[]
+
+  @@map("organization")
+}
+
+model Designation {
+  id             Int             @id @default(autoincrement())
+  organizationId Int             @map("organization_id")
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String          @db.VarChar(120)
+  description    String?         @db.VarChar(300)
+  taxDeductible  Boolean         @default(true) @map("tax_deductible")
+  isActive       Boolean         @default(true) @map("is_active")
+  sortOrder      Int             @default(0) @map("sort_order")
+  donations      Donation[]
+  plans          RecurringPlan[]
+
+  @@map("designation")
+}
+
+model Campaign {
+  id             Int              @id @default(autoincrement())
+  organizationId Int              @map("organization_id")
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  slug           String           @unique @db.VarChar(160)
+  kind           CampaignKind
+  title          String           @db.VarChar(200)
+  summary        String           @db.VarChar(400)
+  story          String           @db.Text
+  category       String           @db.VarChar(40)
+  region         String           @default("") @db.VarChar(120)
+  goalCents      Int?             @map("goal_cents")
+  status         PublishStatus    @default(DRAFT)
+  featured       Boolean          @default(false)
+  startsAt       DateTime         @map("starts_at")
+  endsAt         DateTime?        @map("ends_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updates        CampaignUpdate[]
+  donations      Donation[]
+  plans          RecurringPlan[]
+
+  @@index([status])
+  @@map("campaign")
+}
+
+model CampaignUpdate {
+  id         Int      @id @default(autoincrement())
+  campaignId Int      @map("campaign_id")
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title      String   @db.VarChar(200)
+  body       String   @db.Text
+  postedAt   DateTime @default(now()) @map("posted_at")
+
+  @@map("campaign_update")
+}
+
+model Donor {
+  id             Int               @id @default(autoincrement())
+  email          String            @unique @db.VarChar(255)
+  firstName      String            @map("first_name") @db.VarChar(120)
+  lastName       String            @map("last_name") @db.VarChar(120)
+  phone          String?           @db.VarChar(64)
+  addressLine1   String?           @map("address_line1") @db.VarChar(255)
+  city           String?           @db.VarChar(120)
+  region         String?           @db.VarChar(120)
+  postalCode     String?           @map("postal_code") @db.VarChar(32)
+  country        String?           @db.VarChar(80)
+  emailUpdates   Boolean           @default(true) @map("email_updates")
+  smsUpdates     Boolean           @default(false) @map("sms_updates")
+  giftReminders  Boolean           @default(true) @map("gift_reminders")
+  paperReceipts  Boolean           @default(false) @map("paper_receipts")
+  mergedIntoId   Int?              @map("merged_into_id")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  lastSignInAt   DateTime?         @map("last_sign_in_at")
+  cards          PaymentCard[]
+  donations      Donation[]
+  plans          RecurringPlan[]
+  receipts       TaxReceipt[]
+  statements     AnnualStatement[]
+  rsvps          EventRsvp[]
+  signups        ShiftSignup[]
+  notifications  Notification[]
+  follows        OrgFollow[]
+  notes          DonorNote[]
+
+  @@index([lastName, firstName])
+  @@map("donor")
+}
+
+model OrgFollow {
+  donorId        Int          @map("donor_id")
+  donor          Donor        @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  organizationId Int          @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@id([donorId, organizationId])
+  @@map("org_follow")
+}
+
+model DonorNote {
+  id        Int       @id @default(autoincrement())
+  donorId   Int       @map("donor_id")
+  donor     Donor     @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  staffId   Int       @map("staff_id")
+  staff     StaffUser @relation(fields: [staffId], references: [id])
+  body      String    @db.Text
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@map("donor_note")
+}
+
+model PaymentCard {
+  id          Int             @id @default(autoincrement())
+  donorId     Int             @map("donor_id")
+  donor       Donor           @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  brand       String          @db.VarChar(24)
+  last4       String          @db.VarChar(4)
+  expMonth    Int             @map("exp_month")
+  expYear     Int             @map("exp_year")
+  isDefault   Boolean         @default(false) @map("is_default")
+  providerRef String          @map("provider_ref") @db.VarChar(64)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  plans       RecurringPlan[]
+
+  @@map("payment_card")
+}
+
+model Donation {
+  id              Int            @id @default(autoincrement())
+  reference       String         @unique @db.VarChar(32)
+  donorId         Int            @map("donor_id")
+  donor           Donor          @relation(fields: [donorId], references: [id])
+  organizationId  Int            @map("organization_id")
+  organization    Organization   @relation(fields: [organizationId], references: [id])
+  campaignId      Int?           @map("campaign_id")
+  campaign        Campaign?      @relation(fields: [campaignId], references: [id])
+  designationId   Int            @map("designation_id")
+  designation     Designation    @relation(fields: [designationId], references: [id])
+  planId          Int?           @map("plan_id")
+  plan            RecurringPlan? @relation(fields: [planId], references: [id])
+  payoutId        Int?           @map("payout_id")
+  payout          Payout?        @relation(fields: [payoutId], references: [id])
+  amountCents     Int            @map("amount_cents")
+  feeCoveredCents Int            @default(0) @map("fee_covered_cents")
+  processingFeeCents Int         @default(0) @map("processing_fee_cents")
+  currency        String         @default("USD") @db.VarChar(3)
+  method          PaymentMethod
+  source          DonationSource
+  status          DonationStatus
+  cardBrand       String?        @map("card_brand") @db.VarChar(24)
+  cardLast4       String?        @map("card_last4") @db.VarChar(4)
+  checkNumber     String?        @map("check_number") @db.VarChar(32)
+  providerRef     String?        @map("provider_ref") @db.VarChar(64)
+  dedication      Dedication     @default(NONE)
+  dedicationName  String?        @map("dedication_name") @db.VarChar(200)
+  isAnonymous     Boolean        @default(false) @map("is_anonymous")
+  comment         String?        @db.VarChar(500)
+  failureReason   String?        @map("failure_reason") @db.VarChar(255)
+  receivedAt      DateTime       @default(now()) @map("received_at")
+  submittedById   Int?           @map("submitted_by_id")
+  submittedBy     StaffUser?     @relation("DonationSubmittedBy", fields: [submittedById], references: [id])
+  reviewedById    Int?           @map("reviewed_by_id")
+  reviewedBy      StaffUser?     @relation("DonationReviewedBy", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?      @map("reviewed_at")
+  reviewNote      String?        @map("review_note") @db.VarChar(300)
+  refundedAt      DateTime?      @map("refunded_at")
+  refundReason    String?        @map("refund_reason") @db.VarChar(255)
+  receipt         TaxReceipt?
+
+  @@index([donorId, receivedAt])
+  @@index([organizationId, receivedAt])
+  @@index([status])
+  @@map("donation")
+}
+
+model RecurringPlan {
+  id             Int           @id @default(autoincrement())
+  donorId        Int           @map("donor_id")
+  donor          Donor         @relation(fields: [donorId], references: [id])
+  organizationId Int           @map("organization_id")
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  campaignId     Int?          @map("campaign_id")
+  campaign       Campaign?     @relation(fields: [campaignId], references: [id])
+  designationId  Int           @map("designation_id")
+  designation    Designation   @relation(fields: [designationId], references: [id])
+  cardId         Int?          @map("card_id")
+  card           PaymentCard?  @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  amountCents    Int           @map("amount_cents")
+  frequency      Frequency     @default(MONTHLY)
+  status         PlanStatus    @default(ACTIVE)
+  nextChargeAt   DateTime?     @map("next_charge_at")
+  startedAt      DateTime      @default(now()) @map("started_at")
+  pausedAt       DateTime?     @map("paused_at")
+  cancelledAt    DateTime?     @map("cancelled_at")
+  donations      Donation[]
+
+  @@index([status, nextChargeAt])
+  @@map("recurring_plan")
+}
+
+model TaxReceipt {
+  id             Int           @id @default(autoincrement())
+  number         String        @unique @db.VarChar(32)
+  donationId     Int           @unique @map("donation_id")
+  donation       Donation      @relation(fields: [donationId], references: [id])
+  donorId        Int           @map("donor_id")
+  donor          Donor         @relation(fields: [donorId], references: [id])
+  organizationId Int           @map("organization_id")
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  amountCents    Int           @map("amount_cents")
+  status         ReceiptStatus @default(ISSUED)
+  issuedAt       DateTime      @default(now()) @map("issued_at")
+  voidedAt       DateTime?     @map("voided_at")
+  voidReason     String?       @map("void_reason") @db.VarChar(255)
+
+  @@map("tax_receipt")
+}
+
+model AnnualStatement {
+  id             Int          @id @default(autoincrement())
+  number         String       @unique @db.VarChar(32)
+  donorId        Int          @map("donor_id")
+  donor          Donor        @relation(fields: [donorId], references: [id])
+  organizationId Int          @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  year           Int
+  totalCents     Int          @map("total_cents")
+  giftCount      Int          @map("gift_count")
+  issuedAt       DateTime     @default(now()) @map("issued_at")
+
+  @@unique([donorId, organizationId, year])
+  @@map("annual_statement")
+}
+
+model Payout {
+  id             Int          @id @default(autoincrement())
+  reference      String       @unique @db.VarChar(40)
+  organizationId Int          @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  arrivalDate    DateTime     @map("arrival_date")
+  grossCents     Int          @map("gross_cents")
+  feesCents      Int          @map("fees_cents")
+  netCents       Int          @map("net_cents")
+  status         PayoutStatus @default(PENDING)
+  reconciledAt   DateTime?    @map("reconciled_at")
+  note           String?      @db.VarChar(300)
+  donations      Donation[]
+
+  @@map("payout")
+}
+
+model Event {
+  id             Int            @id @default(autoincrement())
+  organizationId Int            @map("organization_id")
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  slug           String         @unique @db.VarChar(160)
+  title          String         @db.VarChar(200)
+  description    String         @db.Text
+  location       String         @db.VarChar(255)
+  startsAt       DateTime       @map("starts_at")
+  endsAt         DateTime       @map("ends_at")
+  capacity       Int?
+  status         EventStatus    @default(DRAFT)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  rsvps          EventRsvp[]
+  shifts         VolunteerShift[]
+
+  @@index([status, startsAt])
+  @@map("event")
+}
+
+model EventRsvp {
+  id        Int      @id @default(autoincrement())
+  eventId   Int      @map("event_id")
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  donorId   Int      @map("donor_id")
+  donor     Donor    @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  guests    Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([eventId, donorId])
+  @@map("event_rsvp")
+}
+
+model VolunteerShift {
+  id             Int           @id @default(autoincrement())
+  organizationId Int           @map("organization_id")
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  eventId        Int?          @map("event_id")
+  event          Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  title          String        @db.VarChar(200)
+  description    String        @db.Text
+  location       String        @db.VarChar(255)
+  startsAt       DateTime      @map("starts_at")
+  endsAt         DateTime      @map("ends_at")
+  slots          Int
+  status         EventStatus   @default(PUBLISHED)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  signups        ShiftSignup[]
+
+  @@index([status, startsAt])
+  @@map("volunteer_shift")
+}
+
+model ShiftSignup {
+  id        Int            @id @default(autoincrement())
+  shiftId   Int            @map("shift_id")
+  shift     VolunteerShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  donorId   Int            @map("donor_id")
+  donor     Donor          @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  status    SignupStatus   @default(SIGNED_UP)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@unique([shiftId, donorId])
+  @@map("shift_signup")
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  donorId   Int       @map("donor_id")
+  donor     Donor     @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  title     String    @db.VarChar(200)
+  body      String    @db.VarChar(500)
+  href      String?   @db.VarChar(255)
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([donorId, createdAt])
+  @@map("notification")
+}
+
+model MessageTemplate {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique @db.VarChar(64)
+  name      String   @db.VarChar(120)
+  subject   String   @db.VarChar(200)
+  body      String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("message_template")
+}
+
+model MessageLog {
+  id          Int      @id @default(autoincrement())
+  to          String   @db.VarChar(255)
+  subject     String   @db.VarChar(255)
+  templateKey String   @map("template_key") @db.VarChar(64)
+  body        String   @db.Text
+  delivered   Boolean
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("message_log")
+}
+
+model OutboxEvent {
+  id            Int          @id @default(autoincrement())
+  type          String       @db.VarChar(64)
+  target        String       @db.VarChar(24)
+  aggregate     String       @db.VarChar(40)
+  aggregateId   String       @map("aggregate_id") @db.VarChar(64)
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  lastError     String?      @map("last_error") @db.VarChar(500)
+  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at")
+  deliveredAt   DateTime?    @map("delivered_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("outbox_event")
+}
+
+model LoginCode {
+  id        Int       @id @default(autoincrement())
+  email     String    @db.VarChar(255)
+  codeHash  String    @map("code_hash") @db.VarChar(128)
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("login_code")
+}
+
+model StaffUser {
+  id             Int           @id @default(autoincrement())
+  email          String        @unique @db.VarChar(255)
+  name           String        @db.VarChar(120)
+  passwordHash   String        @map("password_hash") @db.VarChar(255)
+  role           StaffRole
+  organizationId Int?          @map("organization_id")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  isActive       Boolean       @default(true) @map("is_active")
+  lastLoginAt    DateTime?     @map("last_login_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  notes          DonorNote[]
+  submitted      Donation[]    @relation("DonationSubmittedBy")
+  reviewed       Donation[]    @relation("DonationReviewedBy")
+  activity       AuditLog[]
+
+  @@map("staff_user")
+}
+
+model AuditLog {
+  id        Int        @id @default(autoincrement())
+  staffId   Int?       @map("staff_id")
+  staff     StaffUser? @relation(fields: [staffId], references: [id])
+  actor     String     @db.VarChar(255)
+  action    String     @db.VarChar(120)
+  entity    String     @db.VarChar(64)
+  entityId  String?    @map("entity_id") @db.VarChar(64)
+  detail    String?    @db.VarChar(500)
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("audit_log")
+}

@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans text-[14px] leading-[1.5];
+  }
+  h1, h2, h3 {
+    @apply tracking-[-0.01em] text-ink;
+  }
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-white shadow-card;
+  }
+  .card-pad {
+    @apply p-5 sm:p-6;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-10 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+  .btn-sm {
+    @apply h-8 px-3 text-[13px];
+  }
+  .btn-primary {
+    @apply btn bg-brand-700 text-white hover:bg-brand-800;
+  }
+  .btn-secondary {
+    @apply btn border border-line bg-white text-ink hover:bg-mist;
+  }
+  .btn-outline {
+    @apply btn border border-brand-700 text-brand-700 bg-white hover:bg-brand-50;
+  }
+  .btn-ghost {
+    @apply btn text-ink-soft hover:bg-mist hover:text-ink;
+  }
+  .btn-danger {
+    @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
+  }
+  .label {
+    @apply block text-[13px] font-medium text-ink-soft mb-1.5;
+  }
+  .input {
+    @apply block w-full h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink placeholder:text-ink-faint transition-colors focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-600/10;
+  }
+  textarea.input {
+    @apply h-auto py-2.5 leading-relaxed;
+  }
+  select.input {
+    @apply pr-8;
+  }
+  .hint {
+    @apply mt-1.5 text-xs text-ink-muted;
+  }
+  .link {
+    @apply font-medium text-brand-700 hover:text-brand-800 hover:underline underline-offset-4;
+  }
+  .table {
+    @apply w-full text-left text-[13px];
+  }
+  .table th {
+    @apply px-4 py-2.5 text-[12px] font-medium text-ink-muted bg-mist/60 border-b border-line whitespace-nowrap;
+  }
+  .table td {
+    @apply px-4 py-3 border-b border-line/70 align-middle;
+  }
+  .table tr:last-child td {
+    @apply border-b-0;
+  }
+  .table-wrap {
+    @apply card overflow-hidden;
+  }
+  .table-scroll {
+    @apply overflow-x-auto;
+  }
+  .eyebrow {
+    @apply text-[12px] font-semibold uppercase tracking-[0.08em] text-brand-700;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}
