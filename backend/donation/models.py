@@ -1,5 +1,6 @@
 import uuid
 
+from django.core.files.storage import storages
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
@@ -204,6 +205,11 @@ class OfflinePledge(OfflineSubmission):
         return f"OfflinePledge {self.id} — {self.amount} {self.frequency}"
 
 
+def proof_storage():
+    """Private storage, never served by address. Configured as "proofs" in STORAGES."""
+    return storages["proofs"]
+
+
 class OfflineGiving(OfflineSubmission):
     """
     Cash, cheque, e-transfer, bank deposit or in-kind gift, submitted by a donor
@@ -240,9 +246,10 @@ class OfflineGiving(OfflineSubmission):
     reference_number = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
 
-    # SharePoint document reference for proof of gift
+    # Proof of gift. It moves to SharePoint when ICNA gives access (phase 6).
+    proof_file = models.FileField(storage=proof_storage, upload_to="offline-proofs/%Y/%m/", max_length=255, blank=True)
     sharepoint_document_url = models.URLField(max_length=1000, blank=True)
-    proof_file_name = models.CharField(max_length=255, blank=True)
+    proof_file_name = models.CharField(max_length=255, blank=True)  # The name the donor gave it
 
     class Meta:
         app_label = "donation"

@@ -1,9 +1,22 @@
 from django.urls import path
 
 from .views import DesignationOptionsView, DonationListView, DonationSummaryView
+from .views_offline import (
+    MyOfflineCancelView, MyOfflineDetailView, MyOfflineListView, ProofView,
+    ReviewApproveView, ReviewCancelView, ReviewDetailView, ReviewListView,
+)
 
 urlpatterns = [
     path("", DonationListView.as_view(), name="donation-list"),
     path("summary/", DonationSummaryView.as_view(), name="donation-summary"),
     path("options/", DesignationOptionsView.as_view(), name="donation-options"),
+    # Offline giving: {kind} is gifts or pledges
+    path("offline/<str:kind>/", MyOfflineListView.as_view(), name="offline-list"),
+    path("offline/<str:kind>/<uuid:record_id>/", MyOfflineDetailView.as_view(), name="offline-detail"),
+    path("offline/<str:kind>/<uuid:record_id>/cancel/", MyOfflineCancelView.as_view(), name="offline-cancel"),
+    path("review/<str:kind>/", ReviewListView.as_view(), name="review-list"),
+    path("review/<str:kind>/<uuid:record_id>/", ReviewDetailView.as_view(), name="review-detail"),
+    path("review/<str:kind>/<uuid:record_id>/approve/", ReviewApproveView.as_view(), name="review-approve"),
+    path("review/<str:kind>/<uuid:record_id>/cancel/", ReviewCancelView.as_view(), name="review-cancel"),
+    path("proof/<uuid:record_id>/", ProofView.as_view(), name="offline-proof"),
 ]

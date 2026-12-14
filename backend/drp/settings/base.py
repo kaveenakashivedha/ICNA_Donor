@@ -182,6 +182,17 @@ FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# --- Files ---
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    # Proof of offline gifts. Private: only the API hands these out, after checking who asks.
+    "proofs": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": config("PROOF_STORAGE_DIR", default=str(BASE_DIR / "private"))},
+    },
+}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "core.PortalUser"

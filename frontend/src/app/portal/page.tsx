@@ -13,6 +13,7 @@ const QUICK: { href: string; label: string; icon: IconName }[] = [
   { href: "/portal/give", label: "Give now", icon: "heart" },
   { href: "/portal/donations", label: "My donations", icon: "card" },
   { href: "/portal/recurring", label: "Recurring giving", icon: "repeat" },
+  { href: "/portal/offline", label: "Offline giving", icon: "inbox" },
   { href: "/portal/receipts", label: "Tax receipts", icon: "file" },
 ];
 

@@ -7,7 +7,8 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import AuditEvent, DRPRole, PortalUser, UserRole
+from core.audit import record_audit
+from core.models import DRPRole, PortalUser, UserRole
 from core.permissions import IsPortalAdmin
 from core.views.donor import serialize_user
 
@@ -65,12 +66,7 @@ class UserDetailView(APIView):
 
         after = {"roles": sorted(roles), "is_active": is_active}
         if after != before:
-            AuditEvent.objects.create(
-                user=request.user,
-                action="user.access_changed",
-                resource_type="portal_user",
-                resource_id=str(user.id),
-                metadata={"before": before, "after": after},
-                ip_address=request.META.get("REMOTE_ADDR") or None,
+            record_audit(
+                request, "user.access_changed", "portal_user", user.id, {"before": before, "after": after}
             )
         return Response(serialize_managed_user(user))

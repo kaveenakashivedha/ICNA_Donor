@@ -20,6 +20,7 @@ export default async function PortalLayout({ children }: { children: React.React
         { href: "/portal/give", label: "Give now", icon: "heart" },
         { href: "/portal/donations", label: "My donations", icon: "card" },
         { href: "/portal/recurring", label: "Recurring giving", icon: "repeat" },
+        { href: "/portal/offline", label: "Offline giving", icon: "inbox" },
         { href: "/portal/receipts", label: "My receipts", icon: "file" },
       ],
     },

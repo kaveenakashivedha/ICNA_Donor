@@ -54,7 +54,7 @@ export default async function StaffDonationsPage({ searchParams }: { searchParam
             <Link href={`/staff/reports/export${qs({ type: "donations", ...filters })}`} className="btn-secondary">
               <Icon name="download" size={15} /> Export CSV
             </Link>
-            <Link href="/staff/donations/new" className="btn-primary">
+            <Link href="/staff/review/new" className="btn-primary">
               <Icon name="plus" size={15} /> Record offline gift
             </Link>
           </>
