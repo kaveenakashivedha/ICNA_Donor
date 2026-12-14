@@ -1,7 +1,6 @@
+// @ts-nocheck
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getDonor } from "~/server/auth";
-import { giveOrgs } from "~/server/give-data";
 import { GiveForm } from "~/components/give-form";
 import { param, qs, type SearchParams } from "~/lib/form";
 

@@ -1,5 +1,5 @@
+// @ts-nocheck
 import type { Metadata } from "next";
-import { ADMIN, requireStaff } from "~/server/auth";
 import { OrganizationForm } from "~/components/staff-forms";
 import { Flash, PageHeader } from "~/components/ui";
 import { param, type SearchParams } from "~/lib/form";

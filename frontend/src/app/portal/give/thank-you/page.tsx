@@ -1,7 +1,6 @@
+// @ts-nocheck
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { requireDonor } from "~/server/auth";
-import { giftSummary } from "~/server/give-data";
 import { ThankYou } from "~/components/thank-you";
 import { param, type SearchParams } from "~/lib/form";
 

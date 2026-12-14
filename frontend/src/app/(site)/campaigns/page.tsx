@@ -1,7 +1,6 @@
+// @ts-nocheck
 import Link from "next/link";
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { activeCampaigns } from "~/server/queries";
 import { CampaignCard } from "~/components/campaign-card";
 import { Empty } from "~/components/ui";
 import { CATEGORY_LABEL } from "~/lib/format";

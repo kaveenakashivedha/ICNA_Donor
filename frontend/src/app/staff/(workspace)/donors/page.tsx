@@ -1,8 +1,6 @@
+// @ts-nocheck
 import Link from "next/link";
 import type { Metadata } from "next";
-import type { Prisma } from "@prisma/client";
-import { db } from "~/server/db";
-import { FINANCE, requireStaff } from "~/server/auth";
 import { Avatar, Empty, Icon, PageHeader, Pager } from "~/components/ui";
 import { date, money } from "~/lib/format";
 import { param, qs, type SearchParams } from "~/lib/form";

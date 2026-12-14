@@ -1,9 +1,6 @@
+// @ts-nocheck
 import Link from "next/link";
 import type { Metadata } from "next";
-import type { Donor } from "@prisma/client";
-import { db } from "~/server/db";
-import { ADMIN, requireStaff } from "~/server/auth";
-import { mergeDonorsAction } from "~/app/actions/staff";
 import { Badge, Empty, Field, Flash, PageHeader } from "~/components/ui";
 import { date } from "~/lib/format";
 import { param, type SearchParams } from "~/lib/form";

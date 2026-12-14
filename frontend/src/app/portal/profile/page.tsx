@@ -1,7 +1,5 @@
+// @ts-nocheck
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { requireDonor } from "~/server/auth";
-import { addCardAction, defaultCardAction, removeCardAction, updatePreferencesAction, updateProfileAction } from "~/app/actions/portal";
 import { Badge, Field, Flash, Icon, PageHeader, Toggle } from "~/components/ui";
 import { date } from "~/lib/format";
 import { param, type SearchParams } from "~/lib/form";

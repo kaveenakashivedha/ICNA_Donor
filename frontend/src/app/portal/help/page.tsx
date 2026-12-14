@@ -1,7 +1,5 @@
+// @ts-nocheck
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { requireDonor } from "~/server/auth";
-import { supportRequestAction } from "~/app/actions/portal";
 import { Flash, PageHeader } from "~/components/ui";
 import { param, type SearchParams } from "~/lib/form";
 

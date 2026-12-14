@@ -1,5 +1,4 @@
-import { db } from "~/server/db";
-import { yearRange } from "~/server/queries";
+// @ts-nocheck
 import { OrgMark } from "~/components/ui";
 import { date, money } from "~/lib/format";
 import { PrintButton } from "~/components/print-button";

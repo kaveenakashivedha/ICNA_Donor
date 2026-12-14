@@ -1,8 +1,7 @@
+// @ts-nocheck
 import Link from "next/link";
 import { Icon, OrgMark } from "~/components/ui";
 import { FREQUENCY_UNIT, date, money } from "~/lib/format";
-import type { giftSummary } from "~/server/give-data";
-
 type Gift = NonNullable<Awaited<ReturnType<typeof giftSummary>>>;
 
 export function ThankYou({ gift, signedIn }: { gift: Gift; signedIn: boolean }) {

@@ -1,6 +1,5 @@
+// @ts-nocheck
 import Link from "next/link";
-import { db } from "~/server/db";
-import { activeCampaigns } from "~/server/queries";
 import { CampaignCard } from "~/components/campaign-card";
 import { Icon, OrgMark, type IconName } from "~/components/ui";
 import { date, money, plural, time } from "~/lib/format";

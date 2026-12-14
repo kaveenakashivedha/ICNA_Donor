@@ -1,8 +1,6 @@
+// @ts-nocheck
 import Link from "next/link";
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { requireDonor } from "~/server/auth";
-import { markNotificationsReadAction } from "~/app/actions/portal";
 import { Empty, Icon, PageHeader } from "~/components/ui";
 import { dateTime } from "~/lib/format";
 

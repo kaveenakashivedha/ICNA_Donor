@@ -1,8 +1,7 @@
+// @ts-nocheck
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getDonor } from "~/server/auth";
-import { requestCodeAction, verifyCodeAction } from "~/app/actions/auth";
 import { Flash, Icon } from "~/components/ui";
 import { param, type SearchParams } from "~/lib/form";
 

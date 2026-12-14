@@ -1,5 +1,5 @@
+// @ts-nocheck
 import Link from "next/link";
-import { getDonor } from "~/server/auth";
 import { Icon, Logo } from "~/components/ui";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {

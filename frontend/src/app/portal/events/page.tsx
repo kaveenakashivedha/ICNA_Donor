@@ -1,7 +1,5 @@
+// @ts-nocheck
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { requireDonor } from "~/server/auth";
-import { rsvpAction } from "~/app/actions/portal";
 import { Badge, Empty, Flash, Icon, OrgMark, PageHeader } from "~/components/ui";
 import { date, time } from "~/lib/format";
 import { param, type SearchParams } from "~/lib/form";

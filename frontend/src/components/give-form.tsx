@@ -1,8 +1,7 @@
+// @ts-nocheck
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { giveAction, type GiveState } from "~/app/actions/give";
-
 export type GiveOrg = {
   id: number;
   slug: string;

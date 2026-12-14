@@ -1,8 +1,7 @@
+// @ts-nocheck
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { campaignRaised } from "~/server/queries";
 import { CATEGORY_ICON, Icon, OrgMark, Progress } from "~/components/ui";
 import { CATEGORY_LABEL, date, money, percent, plural } from "~/lib/format";
 

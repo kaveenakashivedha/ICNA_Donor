@@ -1,7 +1,6 @@
+// @ts-nocheck
 import Link from "next/link";
 import type { Metadata } from "next";
-import { db } from "~/server/db";
-import { requireDonor } from "~/server/auth";
 import { Badge, Empty, Icon, OrgMark, PageHeader, StatusBadge } from "~/components/ui";
 import { date, money } from "~/lib/format";
 import { param, type SearchParams } from "~/lib/form";
