@@ -21,6 +21,6 @@ LOGGING = {
     },
     "loggers": {
         "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
-        "stripe": {"handlers": ["console"], "level": "DEBUG", "propagate": False},
+        "stripe": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
