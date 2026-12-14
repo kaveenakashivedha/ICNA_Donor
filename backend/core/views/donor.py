@@ -3,19 +3,22 @@ from rest_framework.response import Response
 from rest_framework import status
 
 
+def serialize_user(user):
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "roles": sorted({r.role for r in user.roles.all()}),
+        "sf_linked": hasattr(user, "sf_link"),
+    }
+
+
 class DonorProfileView(APIView):
     """GET/PATCH /api/v1/donor/profile/"""
 
     def get(self, request):
-        user = request.user
-        return Response({
-            "id": str(user.id),
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "roles": user.get_roles(),
-            "sf_linked": hasattr(user, "sf_link"),
-        })
+        return Response(serialize_user(request.user))
 
     def patch(self, request):
         # TODO: update first_name, last_name, consent preferences
@@ -33,10 +36,3 @@ class NotificationPreferencesView(APIView):
         # TODO: update preferences
         return Response({"detail": "TODO"}, status=status.HTTP_501_NOT_IMPLEMENTED)
 
-
-class UserManagementView(APIView):
-    """GET /api/v1/donor/management/ — Portal Admin: list users and assign roles."""
-
-    def get(self, request):
-        # TODO: Portal Admin only — list portal users with roles
-        return Response({"detail": "TODO"}, status=status.HTTP_501_NOT_IMPLEMENTED)

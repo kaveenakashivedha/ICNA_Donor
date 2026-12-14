@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { FINANCE, requireStaff } from "~/lib/auth";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ReceiptDocument, loadDocument } from "~/components/receipt-doc";

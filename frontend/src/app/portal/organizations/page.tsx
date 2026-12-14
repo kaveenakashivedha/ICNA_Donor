@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { requireDonor } from "~/lib/auth";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Badge, Icon, OrgMark, PageHeader } from "~/components/ui";

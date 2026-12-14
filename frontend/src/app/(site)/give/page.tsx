@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { getDonor } from "~/lib/auth";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { GiveForm } from "~/components/give-form";

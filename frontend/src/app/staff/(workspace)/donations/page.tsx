@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { FINANCE, requireStaff } from "~/lib/auth";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, Icon, PageHeader, Pager, StatusBadge, STATUS_LABEL } from "~/components/ui";

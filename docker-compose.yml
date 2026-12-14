@@ -161,7 +161,8 @@ services:
     restart: unless-stopped
     environment:
       FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
-      NEXT_PUBLIC_API_URL: "${DJANGO_API_URL:-http://localhost:8000}"
+      # Used by the Next.js server, which reaches Django over the Docker network
+      DJANGO_API_URL: http://api:8000
       PORT: 3000
       HOSTNAME: 0.0.0.0
       SESSION_SECRET: "${SESSION_SECRET:-change-me-to-a-long-random-string}"

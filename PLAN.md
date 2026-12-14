@@ -13,12 +13,13 @@ The DRP architecture documents (October 2026) define the features, roles and dat
 
 - The API starts, and `http://localhost:8000/health` reports all three databases as `ok`.
 - The data models for phase 1 are in place, with migrations and tests. Run the tests with `docker compose exec api pytest`.
-- The frontend image builds and the container starts.
+- Sign-in works with development test accounts, and each role can open only its own pages.
+- The donor landing page, staff overview, and Users & roles pages work.
 
 **Not working yet**
 
-- All six frontend pages tested return a 500 error, because they call functions from the removed Prisma backend.
-- Sign-in is not built.
+- Most other frontend pages, including the home page, show "This page couldn't load". They still use the removed Prisma backend and are connected in later phases.
+- Microsoft Entra sign-in: the API can verify Entra tokens, but the "Sign in with Microsoft" step needs ICNA's tenant and client IDs.
 - The donation, receipt and communication routes are commented out in `backend/drp/urls.py` until their APIs exist.
 - Salesforce, SharePoint and email are not connected.
 
@@ -38,12 +39,15 @@ Matching frontend pages are connected to the API in each phase.
 
 ### 2. Sign-in and roles
 
-- [ ] Add a temporary login for development only
-- [ ] Add Microsoft Entra sign-in
-- [ ] Protect the portal and staff pages
-- [ ] Build user and role management
+- [x] Add a temporary login for development only
+- [x] Verify Microsoft Entra tokens in the API
+- [ ] Add "Sign in with Microsoft" to the sign-in page (needs the Entra tenant and client IDs)
+- [x] Protect the portal and staff pages
+- [x] Build user and role management
 
 **Done when:** each role can open only its own workspace.
+
+To create the first administrator, have them sign in once, then run `docker compose exec api python manage.py grant_role <email> portal_admin`.
 
 ### 3. Online donations
 

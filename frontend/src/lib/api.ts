@@ -1,46 +1,34 @@
-// Django API client — wire up base URL and auth headers when Django is ready
+// Server-side client for the Django API. The browser never calls Django directly.
 
 const DJANGO_API_URL = process.env.DJANGO_API_URL ?? "http://localhost:8000";
 
-export async function apiGet<T>(path: string, token?: string): Promise<T> {
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, token?: string, body?: unknown): Promise<T> {
   const res = await fetch(`${DJANGO_API_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    method,
+    headers: {
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-  return res.json();
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.error?.detail;
+    throw new ApiError(res.status, typeof detail === "string" ? detail : `API error ${res.status} on ${path}`);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 
-export async function apiPost<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const res = await fetch(`${DJANGO_API_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-  return res.json();
-}
-
-export async function apiPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const res = await fetch(`${DJANGO_API_URL}${path}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-  return res.json();
-}
-
-export async function apiDelete(path: string, token?: string): Promise<void> {
-  const res = await fetch(`${DJANGO_API_URL}${path}`, {
-    method: "DELETE",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) throw new Error(`API error ${res.status} on ${path}`);
-}
+export const apiGet = <T>(path: string, token?: string) => request<T>("GET", path, token);
+export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>("POST", path, token, body);
+export const apiPatch = <T>(path: string, body: unknown, token?: string) => request<T>("PATCH", path, token, body);
+export const apiDelete = (path: string, token?: string) => request<void>("DELETE", path, token);

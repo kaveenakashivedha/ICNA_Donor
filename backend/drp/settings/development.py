@@ -2,6 +2,8 @@ from .base import *
 
 DEBUG = True
 
+DEV_LOGIN_ENABLED = config("DEV_LOGIN_ENABLED", default=True, cast=bool)
+
 ALLOWED_HOSTS = ["*"]
 
 CORS_ALLOW_ALL_ORIGINS = True

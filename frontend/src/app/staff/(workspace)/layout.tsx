@@ -1,58 +1,20 @@
-// @ts-nocheck
 import Link from "next/link";
+import { signOutAction } from "~/actions/auth";
 import { MobileNav, SideNav, type NavGroup } from "~/components/side-nav";
 import { Avatar, Icon, Logo } from "~/components/ui";
+import { hasRole, requireStaff } from "~/lib/auth";
 import { ROLE_LABEL } from "~/lib/format";
+import { WORKSPACES } from "~/lib/workspaces";
 
 export const dynamic = "force-dynamic";
 
-const FINANCE = ["FINANCE_ADMIN", "SUPER_ADMIN"] as const;
-const VOLUNTEER = ["VOLUNTEER_COORDINATOR", "SUPER_ADMIN"] as const;
-const ADMIN = ["PORTAL_ADMIN", "SUPER_ADMIN"] as const;
-
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const staff = null as any; // TODO: get from Django JWT
-  const pending = 0; // TODO: GET from Django API /api/donations/pending-review-count/
-  const failed = 0; // TODO: GET from Django API /api/integrations/failed-count/
-
-  const groups: NavGroup[] = [{ title: "Workspace", items: [{ href: "/staff", label: "Overview", icon: "home" }] }];
-  if (FINANCE.includes(staff.role)) {
-    groups.push({
-      title: "Finance operations",
-      items: [
-        { href: "/staff/donations", label: "Donations", icon: "card" },
-        { href: "/staff/review", label: "Review queue", icon: "inbox", badge: pending || undefined },
-        { href: "/staff/recurring", label: "Recurring plans", icon: "repeat" },
-        { href: "/staff/receipts", label: "Receipts & statements", icon: "file" },
-        { href: "/staff/reconciliation", label: "Reconciliation", icon: "scale" },
-        { href: "/staff/reports", label: "Reports", icon: "chart" },
-        { href: "/staff/donors", label: "Donors", icon: "users" },
-      ],
-    });
-  }
-  if (VOLUNTEER.includes(staff.role)) {
-    groups.push({
-      title: "Volunteer management",
-      items: [
-        { href: "/staff/events", label: "Events", icon: "calendar" },
-        { href: "/staff/shifts", label: "Shifts & rosters", icon: "hand" },
-      ],
-    });
-  }
-  if (ADMIN.includes(staff.role)) {
-    groups.push({
-      title: "Portal administration",
-      items: [
-        { href: "/staff/organizations", label: "Organizations", icon: "building" },
-        { href: "/staff/campaigns", label: "Campaigns", icon: "megaphone" },
-        { href: "/staff/matching", label: "Donor matching", icon: "merge" },
-        { href: "/staff/team", label: "Team & roles", icon: "shield" },
-        { href: "/staff/templates", label: "Message templates", icon: "mail" },
-        { href: "/staff/integrations", label: "Integrations", icon: "link", badge: failed || undefined },
-        { href: "/staff/audit", label: "Audit log", icon: "list" },
-      ],
-    });
-  }
+  const staff = await requireStaff();
+  const groups: NavGroup[] = [
+    { title: "Workspace", items: [{ href: "/staff", label: "Overview", icon: "home" }] },
+    ...WORKSPACES.filter((w) => hasRole(staff, w.roles)).map(({ title, items }) => ({ title, items })),
+  ];
+  const roles = staff.roles.filter((r) => r !== "donor").map((r) => ROLE_LABEL[r]).join(", ");
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -66,17 +28,21 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           <SideNav groups={groups} root="/staff" />
         </div>
         <div className="border-t border-white/10 p-4 text-[12px] text-brand-200">
-          <p className="font-medium text-white">{staff.organization?.name ?? "All organizations"}</p>
-          <p>{ROLE_LABEL[staff.role]}</p>
+          <p>{roles}</p>
         </div>
       </aside>
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6">
           <MobileNav groups={groups} root="/staff" />
           <span className="hidden text-[13px] text-ink-muted sm:block">
-            {staff.organization ? `${staff.organization.name} workspace` : "Platform workspace"}
+            Staff workspace
           </span>
           <div className="ml-auto flex items-center gap-2">
+            {hasRole(staff, ["donor"]) && (
+              <Link href="/portal" className="btn-ghost btn-sm hidden sm:inline-flex">
+                <Icon name="heart" size={15} /> My giving
+              </Link>
+            )}
             <Link href="/" className="btn-ghost btn-sm hidden sm:inline-flex">
               <Icon name="external" size={15} /> Public site
             </Link>
@@ -85,12 +51,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
                 <Avatar name={staff.name} size={32} />
                 <span className="hidden text-left sm:block">
                   <span className="block text-[13px] font-medium leading-tight">{staff.name}</span>
-                  <span className="block text-[11px] text-ink-muted">{ROLE_LABEL[staff.role]}</span>
+                  <span className="block text-[11px] text-ink-muted">{roles}</span>
                 </span>
               </summary>
               <div className="absolute right-0 mt-2 w-56 rounded-xl border border-line bg-white p-1.5 shadow-lift">
                 <p className="truncate px-3 py-2 text-[12px] text-ink-muted">{staff.email}</p>
-                <form action="/api/auth/staff/sign-out" method="post">
+                <form action={signOutAction}>
                   <button type="submit" className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
                     <Icon name="logout" size={15} /> Sign out
                   </button>

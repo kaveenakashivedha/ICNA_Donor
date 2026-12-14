@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from core.permissions import IsVolunteerCoordinator
+from core.permissions import IsDonor, IsVolunteerCoordinator
 
 
 class VolunteerJobListView(APIView):
@@ -21,6 +21,7 @@ class VolunteerShiftListView(APIView):
 
 class ShiftSignupView(APIView):
     """POST /api/v1/volunteer/shifts/{shift_id}/signup/"""
+    permission_classes = [IsDonor]
 
     def post(self, request, shift_id):
         # TODO: write signup to Salesforce Volunteers; fire VolunteerShiftJoined event

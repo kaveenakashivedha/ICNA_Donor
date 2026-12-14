@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { FINANCE, requireStaff } from "~/lib/auth";
 import type { Metadata } from "next";
 import { Field, Flash, PageHeader, Select } from "~/components/ui";
 import { param, type SearchParams } from "~/lib/form";

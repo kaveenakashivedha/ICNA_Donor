@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { FINANCE, getStaff, hasRole } from "~/lib/auth";
 const csvCell = (v: unknown) => {
   const s = v === null || v === undefined ? "" : v instanceof Date ? v.toISOString() : String(v);
   const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
@@ -9,7 +10,7 @@ const toCsv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",")).j
 
 export async function GET(req: Request) {
   const staff = await getStaff();
-  if (!staff || !FINANCE.includes(staff.role)) return new Response("Forbidden", { status: 403 });
+  if (!staff || !hasRole(staff, FINANCE)) return new Response("Forbidden", { status: 403 });
   const url = new URL(req.url);
   const type = url.searchParams.get("type");
   const scope = staff.organizationId ? { organizationId: staff.organizationId } : {};

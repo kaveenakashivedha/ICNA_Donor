@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { ADMIN, requireStaff } from "~/lib/auth";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, Field, Flash, PageHeader } from "~/components/ui";

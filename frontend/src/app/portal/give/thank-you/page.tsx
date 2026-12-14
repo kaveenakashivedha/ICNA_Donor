@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { requireDonor } from "~/lib/auth";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ThankYou } from "~/components/thank-you";

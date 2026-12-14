@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     # Third party
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "django_celery_beat",
     "django_celery_results",
@@ -115,9 +116,8 @@ REST_FRAMEWORK = {
 from datetime import timedelta
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(hours=12),  # People sign in again after this
     "ALGORITHM": "HS256",
     "SIGNING_KEY": config("DJANGO_SECRET_KEY"),
 }
@@ -125,7 +125,15 @@ SIMPLE_JWT = {
 # --- Microsoft Entra External ID ---
 ENTRA_TENANT_ID = config("ENTRA_TENANT_ID", default="")
 ENTRA_CLIENT_ID = config("ENTRA_CLIENT_ID", default="")
-ENTRA_AUTHORITY = f"https://login.microsoftonline.com/{ENTRA_TENANT_ID}"
+# External ID tenants use ciamlogin.com. Override these if ICNA uses a custom domain.
+ENTRA_AUTHORITY = config(
+    "ENTRA_AUTHORITY", default=f"https://{ENTRA_TENANT_ID}.ciamlogin.com/{ENTRA_TENANT_ID}"
+)
+ENTRA_ISSUER = config("ENTRA_ISSUER", default=f"{ENTRA_AUTHORITY}/v2.0")
+ENTRA_JWKS_URL = config("ENTRA_JWKS_URL", default=f"{ENTRA_AUTHORITY}/discovery/v2.0/keys")
+
+# Passwordless test accounts. Only development settings can turn this on.
+DEV_LOGIN_ENABLED = False
 
 # --- Stripe ---
 STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")

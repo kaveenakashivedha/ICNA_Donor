@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { VOLUNTEER, requireStaff } from "~/lib/auth";
 import type { Metadata } from "next";
 import { EventForm } from "~/components/staff-forms";
 import { Flash, PageHeader } from "~/components/ui";

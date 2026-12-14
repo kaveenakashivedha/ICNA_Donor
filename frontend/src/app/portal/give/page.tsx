@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { requireDonor } from "~/lib/auth";
 import type { Metadata } from "next";
 import { GiveForm } from "~/components/give-form";
 import { PageHeader } from "~/components/ui";

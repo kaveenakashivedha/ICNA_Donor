@@ -65,9 +65,11 @@ export const METHOD_LABEL: Record<string, string> = {
 };
 
 export const ROLE_LABEL: Record<string, string> = {
-  PORTAL_ADMIN: "Portal administrator",
-  FINANCE_ADMIN: "Finance administrator",
-  VOLUNTEER_COORDINATOR: "Volunteer coordinator",
+  donor: "Donor",
+  staff: "Staff",
+  volunteer_coordinator: "Volunteer coordinator",
+  finance: "Finance administrator",
+  portal_admin: "Portal administrator",
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {

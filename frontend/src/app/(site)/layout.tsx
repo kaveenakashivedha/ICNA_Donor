@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { getDonor } from "~/lib/auth";
 import Link from "next/link";
 import { Icon, Logo } from "~/components/ui";
 

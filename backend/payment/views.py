@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework import status
-from core.permissions import IsFinanceAdmin
+from core.permissions import IsDonor, IsFinanceAdmin
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,7 @@ class CheckoutSessionView(APIView):
     Create a Stripe Checkout session. Returns the hosted URL.
     Card data never touches DRP servers (PCI SAQ A).
     """
+    permission_classes = [IsDonor]
 
     def post(self, request):
         amount = request.data.get("amount")  # cents
@@ -172,6 +173,7 @@ class RefundView(APIView):
 
 class SubscriptionListView(APIView):
     """GET /api/v1/payments/subscriptions/"""
+    permission_classes = [IsDonor]
 
     def get(self, request):
         from payment.models import RecurringSchedule

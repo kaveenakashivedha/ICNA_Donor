@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { requireDonor } from "~/lib/auth";
 import type { Metadata } from "next";
 import { Empty, Flash, Icon, OrgMark, PageHeader, Stat, StatusBadge } from "~/components/ui";
 import { date, hoursBetween, time } from "~/lib/format";

@@ -1,6 +1,8 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
+from core.permissions import IsDonor
+
 
 class DashboardView(APIView):
     """
@@ -12,6 +14,8 @@ class DashboardView(APIView):
     - upcoming events
     - volunteer activity
     """
+
+    permission_classes = [IsDonor]
 
     def get(self, request):
         user = request.user

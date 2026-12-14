@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { VOLUNTEER, requireStaff } from "~/lib/auth";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ShiftForm } from "~/components/staff-forms";

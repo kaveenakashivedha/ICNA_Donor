@@ -1,8 +1,10 @@
 from django.urls import path
-from core.views.donor import DonorProfileView, NotificationPreferencesView, UserManagementView
+from core.views.donor import DonorProfileView, NotificationPreferencesView
+from core.views.users import UserDetailView, UserListView
 
 urlpatterns = [
     path("profile/", DonorProfileView.as_view(), name="donor-profile"),
     path("notification-preferences/", NotificationPreferencesView.as_view(), name="notification-prefs"),
-    path("management/", UserManagementView.as_view(), name="user-management"),
+    path("management/", UserListView.as_view(), name="user-management"),
+    path("management/<uuid:user_id>/", UserDetailView.as_view(), name="user-management-detail"),
 ]

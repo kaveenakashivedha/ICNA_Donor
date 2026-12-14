@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { requireDonor } from "~/lib/auth";
 import type { Metadata } from "next";
 import { CampaignCard } from "~/components/campaign-card";
 import { PageHeader } from "~/components/ui";

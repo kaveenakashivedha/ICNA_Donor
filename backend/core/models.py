@@ -17,8 +17,7 @@ class PortalUserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         email = self.normalize_email(email)
         user = self.model(email=email, **extra_fields)
-        if password:
-            user.set_password(password)
+        user.set_password(password)  # None marks the password unusable
         user.save(using=self._db)
         return user
 
@@ -77,7 +76,14 @@ class UserRole(models.Model):
 
     class Meta:
         db_table = "user_roles"
-        unique_together = ("user", "role", "organization_id")
+        constraints = [
+            # Also treats two empty organizations as the same, so a role cannot be given twice
+            models.UniqueConstraint(
+                fields=["user", "role", "organization_id"],
+                name="user_role_unique",
+                nulls_distinct=False,
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.email} → {self.role}"
