@@ -1,147 +1,63 @@
-// @ts-nocheck
-import { requireDonor } from "~/lib/auth";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Icon, OrgMark, PageHeader, Pager, StatusBadge } from "~/components/ui";
-import { METHOD_LABEL, date, money } from "~/lib/format";
+import Link from "next/link";
+import { DonationTable } from "~/components/donation-table";
+import { Empty, Icon, PageHeader, Pager, Progress, Stat } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { accessToken, requireDonor } from "~/lib/auth";
 import { param, qs, type SearchParams } from "~/lib/form";
+import { money, plural } from "~/lib/format";
+import type { Donation, GivingSummary } from "~/lib/giving";
 
 export const metadata: Metadata = { title: "My donations" };
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 50; // Matches PAGE_SIZE in Django
 
 export default async function DonationsPage({ searchParams }: { searchParams: SearchParams }) {
-  const donor = await requireDonor();
+  await requireDonor();
   const sp = await searchParams;
-  const year = Number(param(sp, "year")) || undefined;
-  const org = Number(param(sp, "org")) || undefined;
-  const ref = param(sp, "ref");
-  const page = Math.max(1, Number(param(sp, "page")) || 1);
-
-  const where: Prisma.DonationWhereInput = {
-    donorId: donor.id,
-    status: { in: ["SUCCEEDED", "REFUNDED", "PENDING_REVIEW"] },
-    ...(year ? { receivedAt: yearRange(year) } : {}),
-    ...(org ? { organizationId: org } : {}),
-  };
-  const [donations, count, sum, orgs, first] = await Promise.all([
-    db.donation.findMany({
-      where,
-      orderBy: { receivedAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { organization: true, campaign: true, designation: true, receipt: true, plan: true },
-    }),
-    db.donation.count({ where }),
-    db.donation.aggregate({ where: { ...where, status: "SUCCEEDED" }, _sum: { amountCents: true, feeCoveredCents: true } }),
-    db.organization.findMany({ where: { donations: { some: { donorId: donor.id } } }, orderBy: { name: "asc" } }),
-    db.donation.findFirst({ where: { donorId: donor.id }, orderBy: { receivedAt: "asc" }, select: { receivedAt: true } }),
+  const requested = param(sp, "year") ?? "";
+  const year = /^(19|20|21)\d\d$/.test(requested) ? Number(requested) : undefined;
+  const page = Math.max(1, Math.floor(Number(param(sp, "page"))) || 1);
+  const token = await accessToken();
+  const [donations, summary] = await Promise.all([
+    apiGet<{ count: number; results: Donation[] }>(`/api/v1/donations/${qs({ year, page })}`, token),
+    apiGet<GivingSummary>(`/api/v1/donations/summary/${qs({ year })}`, token),
   ]);
-  const thisYear = new Date().getFullYear();
-  const years = Array.from({ length: thisYear - (first?.receivedAt.getFullYear() ?? thisYear) + 1 }, (_, i) => thisYear - i);
-  const total = (sum._sum.amountCents ?? 0) + (sum._sum.feeCoveredCents ?? 0);
+  const give = <Link href="/portal/give" className="btn-primary"><Icon name="heart" size={16} /> Give now</Link>;
+  const pills = [{ label: "All years", value: undefined }, ...summary.by_year.map((y) => ({ label: String(y.year), value: y.year }))];
 
   return (
     <>
-      <PageHeader
-        title="My donations"
-        description="Every gift you've made through Kindred, across all organizations. Records are kept by each organization and can't be edited here."
-        actions={
-          <Link href="/portal/give" className="btn-primary">
-            <Icon name="heart" size={16} /> Give now
-          </Link>
-        }
-      />
-
-      <form className="card mb-4 flex flex-wrap items-end gap-3 p-4" action="/portal/donations">
-        <div className="w-40">
-          <label htmlFor="year" className="label">Year</label>
-          <select id="year" name="year" defaultValue={year ?? ""} className="input">
-            <option value="">All years</option>
-            {years.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-        </div>
-        <div className="w-60">
-          <label htmlFor="org" className="label">Organization</label>
-          <select id="org" name="org" defaultValue={org ?? ""} className="input">
-            <option value="">All organizations</option>
-            {orgs.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="btn-secondary">Apply</button>
-        {(year || org) && <Link href="/portal/donations" className="btn-ghost">Clear</Link>}
-        <p className="num ml-auto text-[13px] text-ink-muted">
-          <span className="font-semibold text-ink">{money(total, { cents: true })}</span> completed · {count} records
-        </p>
-      </form>
-
-      <div className="table-wrap">
-        {donations.length ? (
-          <>
-            <div className="table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Organization & program</th>
-                    <th>Designation</th>
-                    <th>Payment</th>
-                    <th className="text-right">Amount</th>
-                    <th>Status</th>
-                    <th>Receipt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {donations.map((d) => (
-                    <tr key={d.id} className={d.reference === ref ? "bg-brand-50/60" : undefined}>
-                      <td className="whitespace-nowrap">
-                        <p>{date(d.receivedAt)}</p>
-                        <p className="font-mono text-[11px] text-ink-faint">{d.reference}</p>
-                      </td>
-                      <td>
-                        <div className="flex items-center gap-3">
-                          <OrgMark org={d.organization} size={30} />
-                          <div className="min-w-0">
-                            <p className="font-medium">{d.organization.name}</p>
-                            <p className="text-[12px] text-ink-muted">{d.campaign?.title ?? "Where it's needed most"}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="text-ink-soft">{d.designation.name}</td>
-                      <td className="whitespace-nowrap text-ink-soft">
-                        {d.cardLast4 ? `${d.cardBrand} •••• ${d.cardLast4}` : METHOD_LABEL[d.method]}
-                        {d.plan && <p className="text-[11px] text-ink-muted">Recurring</p>}
-                      </td>
-                      <td className="num whitespace-nowrap text-right font-medium">{money(d.amountCents + d.feeCoveredCents, { cents: true })}</td>
-                      <td><StatusBadge status={d.status} /></td>
-                      <td>
-                        {d.receipt?.status === "ISSUED" ? (
-                          <Link href={`/portal/receipts/${d.receipt.number}`} className="link inline-flex items-center gap-1 text-[13px]">
-                            <Icon name="file" size={14} /> View
-                          </Link>
-                        ) : d.receipt?.status === "VOIDED" ? (
-                          <span className="text-[12px] text-ink-muted">Voided</span>
-                        ) : (
-                          <span className="text-[12px] text-ink-faint">{d.status === "PENDING_REVIEW" ? "After review" : "—"}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pager page={page} pages={Math.ceil(count / PAGE_SIZE)} hrefFor={(p) => `/portal/donations${qs({ year, org, page: p })}`} />
-          </>
-        ) : (
-          <Empty icon="card" title="No donations found" action={<Link href="/portal/give" className="btn-primary">Make a gift</Link>}>
-            {year || org ? "Try a different year or organization." : "When you give, every gift will be listed here."}
-          </Empty>
+      <PageHeader title="My donations" description="A clear record of your gifts." actions={give} />
+      <nav aria-label="Year" className="mb-4 flex flex-wrap gap-2">
+        {pills.map((p) => (
+          <Link key={p.label} href={`/portal/donations${qs({ year: p.value })}`} aria-current={p.value === year ? "page" : undefined} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${p.value === year ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-mist"}`}>{p.label}</Link>
+        ))}
+      </nav>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label={year ? `Giving in ${year}` : "All-time giving"} icon="heart" value={money(summary.total_cents)} sub={plural(summary.gifts, "gift")} />
+        <Stat label="Organizations" icon="building" value={summary.by_organization.filter((o) => o.donate_to).length} sub="supported" />
+        <Stat label="Average gift" icon="card" value={money(summary.average_cents)} />
+      </div>
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
+        <section className="table-wrap">
+          {donations.results.length ? <DonationTable donations={donations.results} /> : <Empty icon="heart" title="No gifts yet" action={give}>Your donations will appear here.</Empty>}
+        </section>
+        {summary.by_organization.length > 0 && (
+          <section className="card card-pad">
+            <h2 className="text-[15px] font-semibold">Giving by organization</h2>
+            <ul className="mt-4 space-y-4 text-[13px]">
+              {summary.by_organization.map((o) => (
+                <li key={o.donate_to}>
+                  <p className="mb-1.5 flex justify-between"><span>{o.donate_to || "Not specified"}</span><span className="num font-medium">{money(o.total_cents)}</span></p>
+                  <Progress value={o.total_cents} goal={summary.total_cents} />
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
+      <Pager page={page} pages={Math.ceil(donations.count / PAGE_SIZE)} hrefFor={(p) => `/portal/donations${qs({ year, page: p })}`} />
     </>
   );
 }

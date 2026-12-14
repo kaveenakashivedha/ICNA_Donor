@@ -1,35 +1,36 @@
-from celery import shared_task
 import logging
+from datetime import timedelta
+
+from celery import shared_task
+from django.utils import timezone
+
+from drp.outbox import deliver_events
 
 logger = logging.getLogger(__name__)
 
 
-@shared_task(bind=True, max_retries=5, default_retry_delay=60)
-def process_payment_confirmed(self, payment_intent_id: str, donor_id: str, amount: int, currency: str, metadata: dict):
-    """
-    Triggered by Stripe webhook (checkout.session.completed).
-    Creates donation record and fires DonationConfirmed event.
-    """
-    try:
-        from donation.services import create_donation_from_payment
-        create_donation_from_payment(
-            payment_intent_id=payment_intent_id,
-            donor_id=donor_id,
-            amount=amount,
-            currency=currency,
-            metadata=metadata,
-        )
-        logger.info("Donation created for payment_intent=%s", payment_intent_id)
-    except Exception as exc:
-        logger.error("Failed to process payment confirmed: %s", exc)
-        raise self.retry(exc=exc)
+@shared_task
+def deliver_payment_events():
+    """Tell the Donation service about completed payments."""
+    from donation.services import record_online_donation
+    from payment.models import PaymentOutboxEvent
+
+    deliver_events(PaymentOutboxEvent, {"PaymentSucceeded": record_online_donation})
 
 
-@shared_task(bind=True, max_retries=3)
-def sync_refund_to_donation(self, payment_intent_id: str, refund_id: str, amount: int):
-    """Update donation status after Stripe refund confirmed."""
-    try:
-        from donation.services import mark_donation_refunded
-        mark_donation_refunded(payment_intent_id=payment_intent_id, refund_id=refund_id, amount=amount)
-    except Exception as exc:
-        raise self.retry(exc=exc)
+@shared_task
+def check_pending_payments():
+    """Ask the gateway about payments whose webhook never arrived."""
+    from payment.models import PaymentIntent
+    from payment.services import refresh_payment
+
+    now = timezone.now()
+    waiting = PaymentIntent.objects.filter(
+        status=PaymentIntent.Status.PENDING,
+        created_at__range=(now - timedelta(days=3), now - timedelta(minutes=10)),
+    ).exclude(provider_session_id="")
+    for payment in waiting:
+        try:
+            refresh_payment(payment)
+        except Exception:
+            logger.exception("Could not check payment %s", payment.id)

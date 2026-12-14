@@ -1,182 +1,124 @@
-import stripe
 import logging
-from django.conf import settings
-from django.views.decorators.csrf import csrf_exempt
-from django.utils.decorators import method_decorator
-from rest_framework.views import APIView
-from rest_framework.response import Response
+
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import AllowAny
-from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
 from core.permissions import IsDonor, IsFinanceAdmin
+from donation.options import DESIGNATION_OPTIONS
+from payment.gateways import GatewayError, GatewayNotConfigured, InvalidWebhook, get_gateway
+from payment.models import Gateway, PaymentDispute, PaymentIntent, RecurringSchedule
+from payment.services import process_webhook, refresh_payment, start_checkout
 
 logger = logging.getLogger(__name__)
 
-stripe.api_key = settings.STRIPE_SECRET_KEY
+
+class PaymentUnavailable(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+class CheckoutSerializer(serializers.Serializer):
+    amount = serializers.IntegerField(min_value=100, max_value=99_999_999)  # cents, $1 to Stripe's limit
+    donate_to = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    donation_type = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    project = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    message = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+    def validate(self, data):
+        for field, options in DESIGNATION_OPTIONS.items():
+            if data[field] and data[field] not in options:
+                raise serializers.ValidationError({field: "Choose one of the listed options."})
+        return data
 
 
 class CheckoutSessionView(APIView):
     """
     POST /api/v1/payments/checkout-session/
-    Create a Stripe Checkout session. Returns the hosted URL.
-    Card data never touches DRP servers (PCI SAQ A).
+    Start a donation. Returns the address of the gateway's payment page.
     """
+
     permission_classes = [IsDonor]
 
     def post(self, request):
-        amount = request.data.get("amount")  # cents
-        currency = request.data.get("currency", "cad")
-        metadata = request.data.get("metadata", {})
-
-        if not amount or not isinstance(amount, int) or amount <= 0:
-            return Response({"error": "amount must be a positive integer (cents)"}, status=status.HTTP_400_BAD_REQUEST)
-
+        serializer = CheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        designation = dict(serializer.validated_data)
+        amount = designation.pop("amount")
         try:
-            session = stripe.checkout.Session.create(
-                payment_method_types=["card"],
-                mode="payment",
-                line_items=[{
-                    "price_data": {
-                        "currency": currency,
-                        "product_data": {"name": "Donation to ICNA"},
-                        "unit_amount": amount,
-                    },
-                    "quantity": 1,
-                }],
-                metadata={
-                    **metadata,
-                    "donor_id": str(request.user.id),
-                    "donor_email": request.user.email,
-                },
-                customer_email=request.user.email,
-                success_url=f"{settings.FRONTEND_URL}/give/thank-you?session_id={{CHECKOUT_SESSION_ID}}",
-                cancel_url=f"{settings.FRONTEND_URL}/give",
-            )
-            return Response({"checkout_url": session.url, "session_id": session.id})
-        except stripe.StripeError as e:
-            logger.error("Stripe checkout session creation failed: %s", e)
-            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+            payment, url = start_checkout(donor=request.user, amount=amount, designation=designation)
+        except GatewayNotConfigured as exc:
+            raise PaymentUnavailable("Online payments are not set up yet.") from exc
+        except GatewayError as exc:
+            logger.error("Checkout could not be started: %s", exc)
+            raise PaymentUnavailable("The payment could not be started. Please try again.") from exc
+        return Response({"payment_id": str(payment.id), "checkout_url": url}, status=status.HTTP_201_CREATED)
 
 
-@method_decorator(csrf_exempt, name="dispatch")
+class PaymentStatusView(APIView):
+    """
+    GET /api/v1/payments/<id>/
+    Used by the thank-you page. Asks the gateway directly if its webhook is late.
+    """
+
+    permission_classes = [IsDonor]
+
+    def get(self, request, payment_id):
+        payment = get_object_or_404(PaymentIntent, id=payment_id, donor_id=request.user.id)
+        try:
+            refresh_payment(payment)
+        except Exception:
+            logger.exception("Could not refresh payment %s", payment.id)
+        return Response({
+            "id": str(payment.id),
+            "status": payment.status,
+            "amount_cents": payment.amount,
+            "donate_to": payment.metadata.get("donate_to", ""),
+            "donation_type": payment.metadata.get("donation_type", ""),
+            "project": payment.metadata.get("project", ""),
+        })
+
+
 class StripeWebhookView(APIView):
-    """
-    POST /api/v1/payments/webhook/
-    Processes Stripe events. Signature verified before any processing.
-    """
+    """POST /api/v1/payments/webhook/ — the signature is verified before anything else."""
+
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
-        payload = request.body
-        sig_header = request.META.get("HTTP_STRIPE_SIGNATURE", "")
-
         try:
-            event = stripe.Webhook.construct_event(payload, sig_header, settings.STRIPE_WEBHOOK_SECRET)
-        except (ValueError, stripe.SignatureVerificationError) as e:
-            logger.warning("Stripe webhook signature verification failed: %s", e)
-            return Response({"error": "invalid signature"}, status=status.HTTP_400_BAD_REQUEST)
-
-        event_type = event["type"]
-        logger.info("Stripe webhook received: %s", event_type)
-
-        handlers = {
-            "checkout.session.completed": self._handle_checkout_completed,
-            "invoice.payment_failed": self._handle_payment_failed,
-            "charge.refunded": self._handle_refunded,
-            "charge.dispute.created": self._handle_dispute_created,
-            "charge.dispute.updated": self._handle_dispute_updated,
-        }
-
-        handler = handlers.get(event_type)
-        if handler:
-            handler(event["data"]["object"])
-
+            message = get_gateway(Gateway.STRIPE).read_webhook(request.body, request.headers)
+        except GatewayNotConfigured as exc:
+            raise PaymentUnavailable(str(exc)) from exc
+        except InvalidWebhook as exc:
+            logger.warning("Stripe webhook rejected: %s", exc)
+            raise ValidationError({"detail": "invalid signature"}) from exc
+        try:
+            process_webhook(Gateway.STRIPE, message)
+        except Exception:
+            logger.exception("Stripe webhook %s failed", message.event_id)
+            # An error response makes Stripe send the event again later
+            return Response({"received": False}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response({"received": True})
-
-    def _handle_checkout_completed(self, session):
-        from tasks.payment_tasks import process_payment_confirmed
-        process_payment_confirmed.delay(
-            payment_intent_id=session.get("payment_intent"),
-            donor_id=session.get("metadata", {}).get("donor_id"),
-            amount=session.get("amount_total"),
-            currency=session.get("currency"),
-            metadata=session.get("metadata", {}),
-        )
-
-    def _handle_payment_failed(self, invoice):
-        # TODO: update payment intent status, notify donor
-        pass
-
-    def _handle_refunded(self, charge):
-        # TODO: sync refund to donation record
-        pass
-
-    def _handle_dispute_created(self, dispute):
-        from payment.models import PaymentDispute, PaymentIntent
-        try:
-            pi = PaymentIntent.objects.get(stripe_payment_intent_id=dispute["payment_intent"])
-            PaymentDispute.objects.create(
-                payment_intent=pi,
-                stripe_dispute_id=dispute["id"],
-                amount=dispute["amount"],
-                reason=dispute.get("reason", ""),
-                status=dispute["status"],
-            )
-        except PaymentIntent.DoesNotExist:
-            logger.warning("Dispute for unknown payment_intent: %s", dispute.get("payment_intent"))
-
-    def _handle_dispute_updated(self, dispute):
-        from payment.models import PaymentDispute
-        PaymentDispute.objects.filter(stripe_dispute_id=dispute["id"]).update(status=dispute["status"])
 
 
 class RefundView(APIView):
-    """
-    POST /api/v1/payments/refunds/
-    Finance Admin only. Idempotency key required.
-    """
+    """POST /api/v1/payments/refunds/ — built in phase 5, with the donation and finance updates it needs."""
+
     permission_classes = [IsFinanceAdmin]
 
     def post(self, request):
-        payment_intent_id = request.data.get("payment_intent_id")
-        amount = request.data.get("amount")  # cents, None = full refund
-        reason = request.data.get("reason", "requested_by_customer")
-        idempotency_key = request.data.get("idempotency_key")
-
-        if not payment_intent_id or not idempotency_key:
-            return Response(
-                {"error": "payment_intent_id and idempotency_key are required"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            refund_params = {"payment_intent": payment_intent_id, "reason": reason}
-            if amount:
-                refund_params["amount"] = amount
-
-            refund = stripe.Refund.create(**refund_params, idempotency_key=idempotency_key)
-
-            from payment.models import PaymentIntent, PaymentRefund
-            pi = PaymentIntent.objects.get(stripe_payment_intent_id=payment_intent_id)
-            PaymentRefund.objects.create(
-                payment_intent=pi,
-                stripe_refund_id=refund.id,
-                amount=refund.amount,
-                reason=reason,
-                authorized_by_id=request.user.id,
-                idempotency_key=idempotency_key,
-            )
-            return Response({"refund_id": refund.id, "amount": refund.amount, "status": refund.status})
-        except stripe.StripeError as e:
-            logger.error("Stripe refund failed: %s", e)
-            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"detail": "Refunds are not available yet."}, status=status.HTTP_501_NOT_IMPLEMENTED)
 
 
 class SubscriptionListView(APIView):
     """GET /api/v1/payments/subscriptions/"""
+
     permission_classes = [IsDonor]
 
     def get(self, request):
-        from payment.models import RecurringSchedule
         schedules = RecurringSchedule.objects.filter(donor_id=request.user.id)
         data = [{
             "id": str(s.id),
@@ -191,17 +133,17 @@ class SubscriptionListView(APIView):
 
 class DisputeListView(APIView):
     """GET /api/v1/payments/disputes/ — Finance Admin."""
+
     permission_classes = [IsFinanceAdmin]
 
     def get(self, request):
-        from payment.models import PaymentDispute
-        disputes = PaymentDispute.objects.select_related("payment_intent").order_by("-created_at")
         data = [{
             "id": str(d.id),
-            "stripe_dispute_id": d.stripe_dispute_id,
+            "gateway": d.payment_intent.gateway,
+            "provider_dispute_id": d.provider_dispute_id,
             "amount": d.amount,
             "reason": d.reason,
             "status": d.status,
             "evidence_due_by": d.evidence_due_by,
-        } for d in disputes]
+        } for d in PaymentDispute.objects.select_related("payment_intent").order_by("-created_at")]
         return Response({"results": data})

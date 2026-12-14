@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Icon, PageHeader, type IconName } from "~/components/ui";
-import { requireDonor } from "~/lib/auth";
+import { DonationTable } from "~/components/donation-table";
+import { CardHeader, Empty, Icon, MoreLink, PageHeader, Stat, type IconName } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { accessToken, requireDonor } from "~/lib/auth";
+import { money } from "~/lib/format";
+import type { Dashboard } from "~/lib/giving";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-// Giving totals, causes and recent activity are added in phase 3, when donations exist.
 const QUICK: { href: string; label: string; icon: IconName }[] = [
   { href: "/portal/give", label: "Give now", icon: "heart" },
   { href: "/portal/donations", label: "My donations", icon: "card" },
@@ -15,18 +18,43 @@ const QUICK: { href: string; label: string; icon: IconName }[] = [
 
 export default async function DashboardPage() {
   const donor = await requireDonor();
+  const d = await apiGet<Dashboard>("/api/v1/dashboard/", await accessToken());
+  const none = <p className="text-[13px] text-ink-muted">This fills in after your first gift.</p>;
   return (
     <>
       <PageHeader title={`Welcome, ${donor.firstName || "friend"}!`} description="Thank you for making a difference in the lives of so many." />
-      <section className="card card-pad">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Stat label="Giving this year" icon="trend" value={money(d.giving_current_year_cents)} sub={`${d.year} total`} href={`/portal/donations?year=${d.year}`} linkLabel="View details" />
+        <Stat label="Giving last year" icon="calendar" value={money(d.giving_prior_year_cents)} sub={`${d.year - 1} total`} href={`/portal/donations?year=${d.year - 1}`} linkLabel="View details" />
+      </div>
+      <section className="card card-pad mt-4">
         <h2 className="text-[15px] font-semibold">Quick actions</h2>
         <div className="mt-4 flex flex-wrap gap-3">
           {QUICK.map((q, i) => (
-            <Link key={q.href} href={q.href} className={i ? "btn-secondary" : "btn-primary"}>
-              <Icon name={q.icon} size={16} /> {q.label}
-            </Link>
+            <Link key={q.href} href={q.href} className={i ? "btn-secondary" : "btn-primary"}><Icon name={q.icon} size={16} /> {q.label}</Link>
           ))}
         </div>
+      </section>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <section className="card card-pad">
+          <CardHeader title="My causes" icon="heart" />
+          {d.causes.length ? <ul className="space-y-2">{d.causes.map((c) => <li key={c} className="rounded-lg bg-canvas px-3 py-2 text-[13px] font-medium">{c}</li>)}</ul> : none}
+        </section>
+        <section className="card card-pad">
+          <CardHeader title="Contribution areas, last 5 years" icon="leaf" />
+          {d.impact.length ? (
+            <ul className="space-y-3 text-[13px]">
+              {d.impact.map((i) => <li key={i.donation_type} className="flex justify-between"><span>{i.donation_type || "Not specified"}</span><span className="num font-semibold text-brand-800">{money(i.total_cents)}</span></li>)}
+            </ul>
+          ) : none}
+        </section>
+      </div>
+      <section className="table-wrap mt-4">
+        <div className="flex items-center justify-between px-5 py-4">
+          <h2 className="text-[15px] font-semibold">Recent activity</h2>
+          <MoreLink href="/portal/donations">My donations</MoreLink>
+        </div>
+        {d.recent_donations.length ? <DonationTable donations={d.recent_donations} /> : <Empty icon="heart" title="No gifts yet" action={<Link href="/portal/give" className="btn-primary">Make your first gift</Link>} />}
       </section>
     </>
   );

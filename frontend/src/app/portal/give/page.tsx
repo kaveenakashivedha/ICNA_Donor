@@ -1,28 +1,24 @@
-// @ts-nocheck
-import { requireDonor } from "~/lib/auth";
 import type { Metadata } from "next";
 import { GiveForm } from "~/components/give-form";
-import { PageHeader } from "~/components/ui";
+import { Flash, PageHeader } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { accessToken, requireDonor } from "~/lib/auth";
 import { param, type SearchParams } from "~/lib/form";
+import type { DesignationOptions } from "~/lib/giving";
 
 export const metadata: Metadata = { title: "Give now" };
 
-export default async function PortalGivePage({ searchParams }: { searchParams: SearchParams }) {
+export default async function GivePage({ searchParams }: { searchParams: SearchParams }) {
   const donor = await requireDonor();
   const sp = await searchParams;
-  const [orgs, cards] = await Promise.all([
-    giveOrgs(),
-    db.paymentCard.findMany({ where: { donorId: donor.id }, orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }] }),
-  ]);
+  const options = await apiGet<DesignationOptions>("/api/v1/donations/options/", await accessToken());
   return (
     <>
-      <PageHeader title="Give now" description="Choose an organization and a cause. Your receipt goes to your portal and your email." />
-      <GiveForm
-        orgs={orgs}
-        defaults={{ org: param(sp, "org"), campaign: param(sp, "campaign"), frequency: param(sp, "frequency"), amount: param(sp, "amount") }}
-        donor={{ firstName: donor.firstName, lastName: donor.lastName, email: donor.email }}
-        cards={cards.map((c) => ({ id: c.id, brand: c.brand, last4: c.last4, expMonth: c.expMonth, expYear: c.expYear, isDefault: c.isDefault }))}
-      />
+      <PageHeader title="Make a donation" description="Your generosity helps ICNA serve communities across Canada." />
+      {param(sp, "cancelled") && (
+        <div className="mx-auto max-w-2xl"><Flash error="The payment was cancelled. You have not been charged." /></div>
+      )}
+      <GiveForm email={donor.email} options={options} defaultAmount={param(sp, "amount")} />
     </>
   );
 }

@@ -129,6 +129,13 @@ export function Badge({ tone = "gray", children, icon }: { tone?: Tone; children
 }
 
 export const STATUS_TONE: Record<string, Tone> = {
+  confirmed: "green",
+  pending: "amber",
+  failed: "red",
+  cancelled: "gray",
+  partially_refunded: "gray",
+  refunded: "gray",
+  disputed: "red",
   SUCCEEDED: "green",
   PENDING_REVIEW: "amber",
   FAILED: "red",
@@ -152,6 +159,13 @@ export const STATUS_TONE: Record<string, Tone> = {
 };
 
 export const STATUS_LABEL: Record<string, string> = {
+  confirmed: "Confirmed",
+  pending: "Pending",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  partially_refunded: "Partly refunded",
+  refunded: "Refunded",
+  disputed: "Disputed",
   SUCCEEDED: "Completed",
   PENDING_REVIEW: "Awaiting review",
   FAILED: "Failed",

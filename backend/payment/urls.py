@@ -1,10 +1,11 @@
 from django.urls import path
 from .views import (
     CheckoutSessionView,
-    StripeWebhookView,
-    RefundView,
-    SubscriptionListView,
     DisputeListView,
+    PaymentStatusView,
+    RefundView,
+    StripeWebhookView,
+    SubscriptionListView,
 )
 
 urlpatterns = [
@@ -13,4 +14,5 @@ urlpatterns = [
     path("refunds/", RefundView.as_view(), name="refunds"),
     path("subscriptions/", SubscriptionListView.as_view(), name="subscriptions"),
     path("disputes/", DisputeListView.as_view(), name="disputes"),
+    path("<uuid:payment_id>/", PaymentStatusView.as_view(), name="payment-status"),
 ]

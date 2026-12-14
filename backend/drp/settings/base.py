@@ -164,6 +164,11 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULE = {
+    # Safety nets: normally events are delivered as soon as they happen
+    "deliver-payment-events": {"task": "tasks.payment_tasks.deliver_payment_events", "schedule": 60.0},
+    "check-pending-payments": {"task": "tasks.payment_tasks.check_pending_payments", "schedule": 600.0},
+}
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 
 # --- CORS ---
@@ -182,6 +187,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "core.PortalUser"
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+# Stored in UTC. Local time decides which calendar (and tax) year a gift belongs to.
+TIME_ZONE = "America/Toronto"
 USE_I18N = True
 USE_TZ = True

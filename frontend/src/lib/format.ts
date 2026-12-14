@@ -1,24 +1,27 @@
 export function money(cents: number, opts: { cents?: boolean } = {}) {
   const showCents = opts.cents ?? cents % 100 !== 0;
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("en-CA", {
     style: "currency",
-    currency: "USD",
+    currency: "CAD",
     minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: showCents ? 2 : 0,
   }).format(cents / 100);
 }
 
+// The same time zone Django uses to decide which year a gift belongs to
+const timeZone = "America/Toronto";
+
 export function date(d: Date | string | null | undefined, style: "short" | "long" | "day" = "short") {
   if (!d) return "—";
   const value = typeof d === "string" ? new Date(d) : d;
-  if (style === "day") return value.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  if (style === "long") return value.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  return value.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  if (style === "day") return value.toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric" });
+  if (style === "long") return value.toLocaleDateString("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  return value.toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric", year: "numeric" });
 }
 
 export function time(d: Date | string) {
   const value = typeof d === "string" ? new Date(d) : d;
-  return value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return value.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
 }
 
 export function dateTime(d: Date | string | null | undefined) {

@@ -101,6 +101,12 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
 
   # ── Celery Worker ──────────────────────────────────────────────────────────
   worker:
@@ -121,9 +127,8 @@ services:
       PAYMENT_DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
     depends_on:
-      redis:
-        condition: service_healthy
-      db-core:
+      # The API applies migrations, so wait until it is ready
+      api:
         condition: service_healthy
     volumes:
       - ./backend:/app
@@ -147,9 +152,8 @@ services:
       PAYMENT_DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
     depends_on:
-      redis:
-        condition: service_healthy
-      db-core:
+      # The API applies migrations, so wait until it is ready
+      api:
         condition: service_healthy
     volumes:
       - ./backend:/app

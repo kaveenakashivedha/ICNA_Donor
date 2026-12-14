@@ -8,7 +8,7 @@ urlpatterns = [
     path("api/v1/dashboard/", include("core.urls.dashboard")),
     path("api/v1/campaigns/", include("core.urls.campaigns")),
     path("api/v1/payments/", include("payment.urls")),
-    # path("api/v1/donations/", include("donation.urls")),
+    path("api/v1/donations/", include("donation.urls")),
     # path("api/v1/receipts/", include("donation.urls_receipts")),
     # path("api/v1/communications/", include("communication.urls")),
     path("api/v1/volunteer/", include("core.urls.volunteer")),

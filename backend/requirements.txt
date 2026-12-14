@@ -13,7 +13,8 @@ cryptography==44.0.0
 
 # Celery - async tasks
 celery==5.4.0
-redis==5.2.1
+kombu==5.7.0  # Celery messaging; its version decides which redis is allowed
+redis==6.4.0
 django-celery-beat==2.7.0
 django-celery-results==2.5.1
 

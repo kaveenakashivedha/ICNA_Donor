@@ -1,8 +1,14 @@
+import logging
 import uuid
+from datetime import timedelta
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models, router, transaction
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 10
 
 
 class AbstractOutboxEvent(models.Model):
@@ -46,3 +52,34 @@ class AbstractOutboxEvent(models.Model):
                 f"{cls.__name__}.record() must be called inside transaction.atomic(using={using!r})"
             )
         return cls.objects.create(event_type=event_type, payload=payload, aggregate_id=str(aggregate_id))
+
+
+def deliver_events(model, handlers, limit=100):
+    """
+    Pass waiting events to their handlers: {event_type: function(payload)}.
+    Handlers may see an event more than once, so they must be safe to repeat.
+    """
+    using = router.db_for_write(model)
+    due = model.objects.filter(
+        status=model.Status.PENDING, event_type__in=handlers, available_at__lte=timezone.now()
+    )
+    for event_id in list(due.values_list("id", flat=True)[:limit]):
+        with transaction.atomic(using=using):
+            # Skip events another worker is already delivering
+            event = due.select_for_update(skip_locked=True).filter(id=event_id).first()
+            if not event:
+                continue
+            event.attempt_count += 1
+            try:
+                handlers[event.event_type](event.payload)
+            except Exception as exc:
+                logger.exception("Could not deliver %s %s", event.event_type, event.id)
+                event.last_error = str(exc)[:2000]
+                event.available_at = timezone.now() + timedelta(minutes=min(2**event.attempt_count, 60))
+                if event.attempt_count >= MAX_ATTEMPTS:
+                    event.status = model.Status.FAILED
+            else:
+                event.status = model.Status.DELIVERED
+                event.delivered_at = timezone.now()
+                event.last_error = ""
+            event.save()
