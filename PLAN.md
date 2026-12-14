@@ -12,7 +12,7 @@ The DRP architecture documents (October 2026) define the features, roles and dat
 **Working**
 
 - The API starts, and `http://localhost:8000/health` reports all three databases as `ok`.
-- The first database migrations exist for Core, Donation, Payment and Communication.
+- The data models for phase 1 are in place, with migrations and tests. Run the tests with `docker compose exec api pytest`.
 - The frontend image builds and the container starts.
 
 **Not working yet**
@@ -28,11 +28,11 @@ Matching frontend pages are connected to the API in each phase.
 
 ### 1. Data models
 
-- [ ] Add donation status, donation type (such as Zakat or Fitrana), project and source system
-- [ ] Let donors submit offline giving, and add e-transfer and cancelled status
-- [ ] Add recurring pledges
-- [ ] Add receipt issuers
-- [ ] Add an outbox to Donation and Payment
+- [x] Add donation status, donation type (such as Zakat or Fitrana), project and source system
+- [x] Let donors submit offline giving, and add e-transfer and cancelled status
+- [x] Add recurring pledges
+- [x] Add receipt issuers
+- [x] Add an outbox to Donation and Payment
 
 **Done when:** migrations apply and model tests pass.
 

@@ -2,6 +2,8 @@ import uuid
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 
+from drp.outbox import AbstractOutboxEvent
+
 
 class DRPRole(models.TextChoices):
     DONOR = "donor", "Donor"
@@ -129,23 +131,8 @@ class AuditEvent(models.Model):
         ordering = ["-created_at"]
 
 
-class OutboxEvent(models.Model):
-    """Transactional outbox — events committed atomically with business data."""
+class OutboxEvent(AbstractOutboxEvent):
+    """Events committed together with core data, e.g. VolunteerShiftJoined."""
 
-    class Status(models.TextChoices):
-        PENDING = "pending", "Pending"
-        DELIVERED = "delivered", "Delivered"
-        FAILED = "failed", "Failed"
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event_type = models.CharField(max_length=100)
-    payload = models.JSONField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
-    attempt_count = models.PositiveSmallIntegerField(default=0)
-    last_error = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    delivered_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
+    class Meta(AbstractOutboxEvent.Meta):
         db_table = "outbox_events"
-        ordering = ["created_at"]

@@ -1,17 +1,92 @@
 import uuid
+
+from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import F, Q
+
+from drp.outbox import AbstractOutboxEvent
 
 
-class Donation(models.Model):
+class ReviewStatus(models.TextChoices):
+    """Finance review state shared by offline gifts and pledges."""
+
+    PENDING = "pending", "Pending finance review"
+    APPROVED = "approved", "Approved"
+    RETURNED = "returned", "Returned for changes"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class TaxStatus(models.TextChoices):
+    PENDING = "pending", "Pending finance review"
+    ELIGIBLE = "eligible", "Eligible"
+    NOT_ELIGIBLE = "not_eligible", "Not eligible"
+
+
+class DonorReference(models.Model):
+    """
+    Who gave. Finance can record gifts for a Salesforce Contact who has never
+    signed in to the portal, so either identifier is enough.
+    """
+
+    donor_id = models.UUIDField(null=True, blank=True, db_index=True)  # references core.PortalUser
+    sf_contact_id = models.CharField(max_length=18, blank=True, db_index=True)
+    donor_name = models.CharField(max_length=255, blank=True)
+    donor_email = models.EmailField(blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class GiftDesignation(models.Model):
+    """
+    Where the gift goes. Values come from Salesforce picklists, so they are
+    stored as text instead of being fixed in code.
+    """
+
+    donate_to = models.CharField(max_length=255, blank=True)  # Department_Donated__c
+    donation_type = models.CharField(max_length=255, blank=True)  # Donation_Category__c, e.g. Zakat
+    project = models.CharField(max_length=255, blank=True)  # Donated_For__c
+
+    class Meta:
+        abstract = True
+
+
+def donor_required(name):
+    return models.CheckConstraint(
+        condition=Q(donor_id__isnull=False) | ~Q(sf_contact_id=""),
+        name=name,
+    )
+
+
+def positive_amount(name):
+    return models.CheckConstraint(condition=Q(amount__gt=0), name=name)
+
+
+class Donation(DonorReference, GiftDesignation):
     """
     Canonical donation record. Created from a confirmed PaymentIntent (online)
-    or from an OfflineGiving record (cheque/cash/bank transfer).
+    or from an approved OfflineGiving record.
     Uses drp-donation-db via ServiceDatabaseRouter.
     """
 
-    class DonationType(models.TextChoices):
+    class Channel(models.TextChoices):
         ONLINE = "online", "Online"
         OFFLINE = "offline", "Offline"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        CONFIRMED = "confirmed", "Confirmed"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+        PARTIALLY_REFUNDED = "partially_refunded", "Partially refunded"
+        REFUNDED = "refunded", "Refunded"
+        DISPUTED = "disputed", "Disputed"
+
+    class SourceSystem(models.TextChoices):
+        DRP = "drp", "DRP"
+        SALESFORCE = "salesforce", "Salesforce"
+        LEGACY = "legacy", "Legacy system"
+        OTHER = "other", "Other"
 
     class SyncStatus(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -20,19 +95,25 @@ class Donation(models.Model):
         SKIPPED = "skipped", "Skipped"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # Cross-service reference — no FK (payment DB boundary)
-    payment_intent_id = models.UUIDField(null=True, blank=True, db_index=True)
-    donor_id = models.UUIDField(db_index=True)  # references core.PortalUser
+    # Cross-service reference, so no FK. Unique so a repeated Stripe event cannot record a gift twice.
+    payment_intent_id = models.UUIDField(null=True, blank=True, unique=True)
 
-    donation_type = models.CharField(max_length=20, choices=DonationType.choices, default=DonationType.ONLINE)
+    channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.ONLINE)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    tax_status = models.CharField(max_length=20, choices=TaxStatus.choices, default=TaxStatus.PENDING)
+
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    refunded_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="CAD")
 
-    designation = models.CharField(max_length=255, blank=True)
     campaign_id = models.CharField(max_length=255, blank=True)
     organization_id = models.CharField(max_length=255, blank=True)
     is_anonymous = models.BooleanField(default=False)
     dedication_message = models.TextField(blank=True)
+
+    # Provenance: which system the gift came from, and its ID there
+    source_system = models.CharField(max_length=20, choices=SourceSystem.choices, default=SourceSystem.DRP)
+    source_donation_id = models.CharField(max_length=255, blank=True)
 
     # Salesforce sync
     sf_opportunity_id = models.CharField(max_length=50, blank=True, db_index=True)
@@ -50,29 +131,92 @@ class Donation(models.Model):
         indexes = [
             models.Index(fields=["donor_id", "donated_at"]),
             models.Index(fields=["sf_sync_status", "created_at"]),
+            models.Index(fields=["status", "donated_at"]),
+        ]
+        constraints = [
+            donor_required("donation_has_donor"),
+            positive_amount("donation_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(refunded_amount__gte=0) & Q(refunded_amount__lte=F("amount")),
+                name="donation_refund_within_amount",
+            ),
+            models.UniqueConstraint(
+                fields=["source_system", "source_donation_id"],
+                condition=~Q(source_donation_id=""),
+                name="donation_unique_source_record",
+            ),
         ]
 
     def __str__(self):
         return f"Donation {self.id} — {self.amount} {self.currency}"
 
 
-class OfflineGiving(models.Model):
+class OfflineSubmission(DonorReference, GiftDesignation):
+    """Fields shared by offline gifts and pledges, which both need finance review."""
+
+    class SubmittedBy(models.TextChoices):
+        DONOR = "donor", "Donor"
+        STAFF = "staff", "Staff"
+
+    submitted_by = models.CharField(max_length=10, choices=SubmittedBy.choices, default=SubmittedBy.DONOR)
+    entered_by_id = models.UUIDField()  # Portal user who submitted the record (donor or staff)
+
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default="CAD")
+    message = models.TextField(blank=True)
+
+    review_status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.PENDING)
+    reviewed_by_id = models.UUIDField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)  # Why it was returned or cancelled
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class OfflinePledge(OfflineSubmission):
+    """A promise to give offline, once or on a schedule. Not a donation until money is received."""
+
+    class Frequency(models.TextChoices):
+        ONCE = "once", "Once"
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+        ANNUALLY = "annually", "Annually"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    frequency = models.CharField(max_length=20, choices=Frequency.choices, default=Frequency.MONTHLY)
+    next_expected_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        app_label = "donation"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["review_status", "created_at"])]
+        constraints = [
+            donor_required("pledge_has_donor"),
+            positive_amount("pledge_amount_positive"),
+        ]
+
+    def __str__(self):
+        return f"OfflinePledge {self.id} — {self.amount} {self.frequency}"
+
+
+class OfflineGiving(OfflineSubmission):
     """
-    Cheque, cash, bank-transfer, or in-kind gifts entered by staff.
-    Requires Finance Admin review before a Donation record is created.
+    Cash, cheque, e-transfer, bank deposit or in-kind gift, submitted by a donor
+    or entered by staff. Finance must approve it before a Donation is created.
     """
 
     class GivingMethod(models.TextChoices):
         CHEQUE = "cheque", "Cheque"
         CASH = "cash", "Cash"
-        BANK_TRANSFER = "bank_transfer", "Bank Transfer"
+        E_TRANSFER = "e_transfer", "E-Transfer"
+        BANK_DEPOSIT = "bank_deposit", "Bank deposit"
         IN_KIND = "in_kind", "In-Kind"
         OTHER = "other", "Other"
-
-    class ReviewStatus(models.TextChoices):
-        PENDING = "pending", "Pending"
-        APPROVED = "approved", "Approved"
-        REJECTED = "rejected", "Rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     donation = models.OneToOneField(
@@ -82,77 +226,71 @@ class OfflineGiving(models.Model):
         blank=True,
         related_name="offline_detail",
     )
-    donor_id = models.UUIDField(db_index=True)
-    entered_by_id = models.UUIDField()  # Staff user who keyed in the record
+    # Set when this gift fulfils a pledge
+    pledge = models.ForeignKey(
+        OfflinePledge,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="gifts",
+    )
 
     method = models.CharField(max_length=30, choices=GivingMethod.choices)
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    currency = models.CharField(max_length=3, default="CAD")
     received_date = models.DateField()
     reference_number = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
 
     # SharePoint document reference for proof of gift
-    sharepoint_document_url = models.URLField(blank=True)
-
-    review_status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.PENDING)
-    reviewed_by_id = models.UUIDField(null=True, blank=True)
-    reviewed_at = models.DateTimeField(null=True, blank=True)
-    rejection_reason = models.TextField(blank=True)
-
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    sharepoint_document_url = models.URLField(max_length=1000, blank=True)
+    proof_file_name = models.CharField(max_length=255, blank=True)
 
     class Meta:
         app_label = "donation"
         ordering = ["-created_at"]
+        indexes = [models.Index(fields=["review_status", "created_at"])]
+        constraints = [
+            donor_required("offline_has_donor"),
+            positive_amount("offline_amount_positive"),
+        ]
 
     def __str__(self):
         return f"OfflineGiving {self.id} — {self.method} {self.amount}"
 
+    @property
+    def tax_status(self):
+        """Offline gifts are not tax eligible until Finance approves them."""
+        if self.review_status == ReviewStatus.APPROVED:
+            return self.donation.tax_status if self.donation else TaxStatus.ELIGIBLE
+        if self.review_status == ReviewStatus.CANCELLED:
+            return TaxStatus.NOT_ELIGIBLE
+        return TaxStatus.PENDING
 
-class TaxReceipt(models.Model):
-    """
-    CRA-compliant tax receipt. Generated via WeasyPrint, stored in SharePoint,
-    and written back as Tax_Receipt__c on the Salesforce Opportunity.
-    """
 
-    class ReceiptStatus(models.TextChoices):
-        PENDING = "pending", "Pending"
-        GENERATED = "generated", "Generated"
-        ISSUED = "issued", "Issued"
-        VOID = "void", "Void"
+class ReceiptIssuer(models.Model):
+    """Registered charity that issues official tax receipts."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    donation = models.OneToOneField(Donation, on_delete=models.PROTECT, related_name="tax_receipt")
-    donor_id = models.UUIDField(db_index=True)
-
-    receipt_number = models.CharField(max_length=50, unique=True)
-    tax_year = models.PositiveSmallIntegerField()
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    currency = models.CharField(max_length=3, default="CAD")
-
-    # PDF storage
-    sharepoint_url = models.URLField(blank=True)
-    pdf_generated_at = models.DateTimeField(null=True, blank=True)
-
-    # Salesforce writeback
-    sf_tax_receipt_id = models.CharField(max_length=50, blank=True)
-
-    status = models.CharField(max_length=20, choices=ReceiptStatus.choices, default=ReceiptStatus.PENDING)
-    issued_at = models.DateTimeField(null=True, blank=True)
-    voided_at = models.DateTimeField(null=True, blank=True)
-    void_reason = models.TextField(blank=True)
+    legal_name = models.CharField(max_length=255)
+    registration_number = models.CharField(
+        max_length=15,
+        unique=True,
+        validators=[RegexValidator(r"^\d{9}RR\d{4}$", "Use the CRA format, for example 123456789RR0001.")],
+    )
+    address = models.TextField()
+    signatory_name = models.CharField(max_length=255, blank=True)
+    signatory_title = models.CharField(max_length=255, blank=True)
+    receipt_prefix = models.CharField(max_length=20, blank=True)
+    is_active = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         app_label = "donation"
-        ordering = ["-tax_year", "-created_at"]
+        ordering = ["legal_name"]
 
     def __str__(self):
-        return f"Receipt {self.receipt_number} — {self.tax_year}"
+        return f"{self.legal_name} ({self.registration_number})"
 
 
 class ReceiptBatch(models.Model):
@@ -187,3 +325,79 @@ class ReceiptBatch(models.Model):
 
     def __str__(self):
         return f"ReceiptBatch {self.tax_year} — {self.status}"
+
+
+class TaxReceipt(DonorReference):
+    """
+    Official tax receipt. Generated via WeasyPrint, stored in SharePoint,
+    and written back to Salesforce as Tax_Receipt__c. Donor name, email and
+    address are copied here so an issued receipt never changes with the profile.
+    """
+
+    class ReceiptStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        GENERATED = "generated", "Generated"
+        ISSUED = "issued", "Issued"
+        VOID = "void", "Void"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # A voided receipt stays on record, so one donation can have several receipts but only one active
+    donation = models.ForeignKey(Donation, on_delete=models.PROTECT, related_name="tax_receipts")
+    issuer = models.ForeignKey(
+        ReceiptIssuer, on_delete=models.PROTECT, null=True, blank=True, related_name="receipts"
+    )
+    batch = models.ForeignKey(
+        ReceiptBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="receipts"
+    )
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+    donor_address = models.TextField(blank=True)
+
+    receipt_number = models.CharField(max_length=50, unique=True)
+    tax_year = models.PositiveSmallIntegerField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default="CAD")
+
+    # PDF storage
+    sharepoint_url = models.URLField(max_length=1000, blank=True)
+    pdf_generated_at = models.DateTimeField(null=True, blank=True)
+
+    # Salesforce writeback
+    sf_tax_receipt_id = models.CharField(max_length=50, blank=True)
+
+    status = models.CharField(max_length=20, choices=ReceiptStatus.choices, default=ReceiptStatus.PENDING)
+    issued_at = models.DateTimeField(null=True, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        app_label = "donation"
+        ordering = ["-tax_year", "-created_at"]
+        constraints = [
+            donor_required("receipt_has_donor"),
+            positive_amount("receipt_amount_positive"),
+            models.UniqueConstraint(
+                fields=["donation"],
+                condition=~Q(status="void"),
+                name="receipt_one_active_per_donation",
+            ),
+            models.CheckConstraint(
+                condition=Q(issuer__isnull=False) | ~Q(status="issued"),
+                name="receipt_issued_has_issuer",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Receipt {self.receipt_number} — {self.tax_year}"
+
+
+class DonationOutboxEvent(AbstractOutboxEvent):
+    """Events committed together with donation data, e.g. DonationConfirmed."""
+
+    class Meta(AbstractOutboxEvent.Meta):
+        app_label = "donation"
+        db_table = "donation_outbox_events"

@@ -1,6 +1,8 @@
 import uuid
 from django.db import models
 
+from drp.outbox import AbstractOutboxEvent
+
 
 class PaymentIntent(models.Model):
     """Mirrors Stripe PaymentIntent state. No raw card data stored."""
@@ -108,3 +110,11 @@ class ReconciliationEntry(models.Model):
     class Meta:
         app_label = "payment"
         db_table = "reconciliation_entries"
+
+
+class PaymentOutboxEvent(AbstractOutboxEvent):
+    """Events committed together with payment data, e.g. RefundCompleted."""
+
+    class Meta(AbstractOutboxEvent.Meta):
+        app_label = "payment"
+        db_table = "payment_outbox_events"

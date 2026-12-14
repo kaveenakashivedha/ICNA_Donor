@@ -40,8 +40,9 @@ def reconcile_missing_salesforce_records(self):
     from datetime import timedelta
 
     stale = Donation.objects.filter(
-        sf_opportunity_id__isnull=True,
-        status="confirmed",
+        sf_opportunity_id="",
+        sf_sync_status__in=[Donation.SyncStatus.PENDING, Donation.SyncStatus.FAILED],
+        status=Donation.Status.CONFIRMED,
         created_at__lt=timezone.now() - timedelta(minutes=10),
     )
     for donation in stale:

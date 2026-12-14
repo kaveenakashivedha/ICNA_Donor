@@ -1,0 +1,48 @@
+import uuid
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import models, router, transaction
+from django.utils import timezone
+
+
+class AbstractOutboxEvent(models.Model):
+    """
+    Transactional outbox. Each service database has its own table, because an
+    event can only commit atomically with business data in the same database.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        DELIVERED = "delivered", "Delivered"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_type = models.CharField(max_length=100)
+    # ID of the record the event is about, so its history can be traced
+    aggregate_id = models.CharField(max_length=255, blank=True, db_index=True)
+    payload = models.JSONField(encoder=DjangoJSONEncoder)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    last_error = models.TextField(blank=True)
+    # Earliest time a worker may try (again) to deliver the event
+    available_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["status", "available_at"])]
+
+    def __str__(self):
+        return f"{self.event_type} ({self.status})"
+
+    @classmethod
+    def record(cls, event_type, payload, aggregate_id=""):
+        """Store an event. Must run inside the transaction that changes the business data."""
+        using = router.db_for_write(cls)
+        if not transaction.get_connection(using).in_atomic_block:
+            raise transaction.TransactionManagementError(
+                f"{cls.__name__}.record() must be called inside transaction.atomic(using={using!r})"
+            )
+        return cls.objects.create(event_type=event_type, payload=payload, aggregate_id=str(aggregate_id))
