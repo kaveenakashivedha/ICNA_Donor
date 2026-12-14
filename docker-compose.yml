@@ -1,29 +1,160 @@
+version: "3.9"
+
 services:
+  # ── Databases ──────────────────────────────────────────────────────────────
+  db-core:
+    image: postgres:16-alpine
+    container_name: drp-core-db
+    environment:
+      POSTGRES_DB: drp_core
+      POSTGRES_USER: drp
+      POSTGRES_PASSWORD: drp_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata-core:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drp -d drp_core"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  db-donation:
+    image: postgres:16-alpine
+    container_name: drp-donation-db
+    environment:
+      POSTGRES_DB: drp_donation
+      POSTGRES_USER: drp
+      POSTGRES_PASSWORD: drp_dev_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata-donation:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drp -d drp_donation"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  db-payment:
+    image: postgres:16-alpine
+    container_name: drp-payment-db
+    environment:
+      POSTGRES_DB: drp_payment
+      POSTGRES_USER: drp
+      POSTGRES_PASSWORD: drp_dev_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata-payment:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drp -d drp_payment"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (Celery broker + result backend) ─────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: drp-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Django API ─────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: drp-api
+    command: >
+      sh -c "python manage.py migrate --database=default &&
+             python manage.py migrate --database=donation &&
+             python manage.py migrate --database=payment &&
+             gunicorn drp.wsgi:application --bind 0.0.0.0:8000 --workers 4"
+    env_file:
+      - ./backend/.env
+    environment:
+      DJANGO_SETTINGS_MODULE: drp.settings.development
+    ports:
+      - "8000:8000"
+    depends_on:
+      db-core:
+        condition: service_healthy
+      db-donation:
+        condition: service_healthy
+      db-payment:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  # ── Celery Worker ──────────────────────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: drp-worker
+    command: celery -A drp worker --loglevel=info --concurrency=4
+    env_file:
+      - ./backend/.env
+    environment:
+      DJANGO_SETTINGS_MODULE: drp.settings.development
+    depends_on:
+      redis:
+        condition: service_healthy
+      db-core:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  # ── Celery Beat (scheduled tasks) ─────────────────────────────────────────
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: drp-beat
+    command: celery -A drp beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    env_file:
+      - ./backend/.env
+    environment:
+      DJANGO_SETTINGS_MODULE: drp.settings.development
+    depends_on:
+      redis:
+        condition: service_healthy
+      db-core:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  # ── Next.js Frontend ───────────────────────────────────────────────────────
   frontend:
     build: ./frontend
+    container_name: drp-frontend
     restart: unless-stopped
     environment:
-      FRONTEND_URL: "http://127.0.0.1:3000"
-      BACKEND_URL: "http://127.0.0.1:3000"
+      FRONTEND_URL: "${FRONTEND_URL:-http://localhost:3000}"
+      NEXT_PUBLIC_API_URL: "${DJANGO_API_URL:-http://localhost:8000}"
       PORT: 3000
       HOSTNAME: 0.0.0.0
       SESSION_SECRET: "${SESSION_SECRET:-change-me-to-a-long-random-string}"
-      DJANGO_API_URL: "${DJANGO_API_URL:-http://localhost:8000}"
-      SMTP_HOST: "${SMTP_HOST:-}"
-      SMTP_PORT: "${SMTP_PORT:-587}"
-      SMTP_USER: "${SMTP_USER:-}"
-      SMTP_PASS: "${SMTP_PASS:-}"
-      SMTP_FROM: "${SMTP_FROM:-giving@kindredrelief.example}"
-      CRM_WEBHOOK_URL: "${CRM_WEBHOOK_URL:-}"
-      DOCUMENTS_WEBHOOK_URL: "${DOCUMENTS_WEBHOOK_URL:-}"
-      PAYMENTS_WEBHOOK_URL: "${PAYMENTS_WEBHOOK_URL:-}"
-      CRON_SECRET: "${CRON_SECRET:-}"
     ports:
-      - "${PREVIEW_PORT:-5179}:3000"
-      - "${BACKEND_PORT:-8900}:3000"
+      - "${PREVIEW_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 3000 || curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 60s
+    depends_on:
+      - api
+
+volumes:
+  pgdata-core:
+  pgdata-donation:
+  pgdata-payment:

@@ -1,0 +1,49 @@
+# Web framework
+Django==5.1.4
+djangorestframework==3.15.2
+django-cors-headers==4.6.0
+
+# Database
+psycopg2-binary==2.9.10
+
+# Auth - JWT
+djangorestframework-simplejwt==5.3.1
+PyJWT==2.10.1
+cryptography==44.0.0
+
+# Celery - async tasks
+celery==5.4.0
+redis==5.2.1
+django-celery-beat==2.7.0
+django-celery-results==2.5.1
+
+# Stripe - payments
+stripe==11.4.0
+
+# Salesforce
+simple-salesforce==1.12.6
+
+# Azure Communication Services - email
+azure-communication-email==1.0.0
+
+# PDF generation - tax receipts
+WeasyPrint==63.1
+
+# SharePoint / MS Graph
+Office365-REST-Python-Client==2.5.13
+
+# Environment variables
+python-decouple==3.8
+
+# Utilities
+Pillow==11.1.0
+python-dateutil==2.9.0
+requests==2.32.3
+
+# Production server
+gunicorn==23.0.0
+
+# Dev / testing
+pytest==8.3.4
+pytest-django==4.9.0
+factory-boy==3.3.1
