@@ -13,12 +13,14 @@ export async function giveAction(_: GiveState, form: FormData): Promise<GiveStat
   if (!amount || amount < 100) return { error: "Enter an amount of at least $1." };
 
   const frequency = str(form, "frequency"); // Empty for a one-time gift
+  const gateway = str(form, "gateway"); // Empty for a card
   let url: string;
   try {
     const checkout = await apiPost<{ checkout_url: string }>(
       frequency ? "/api/v1/payments/subscriptions/" : "/api/v1/payments/checkout-session/",
       {
         ...(frequency ? { frequency } : {}),
+        ...(gateway ? { gateway } : {}),
         amount,
         donate_to: str(form, "donate_to"),
         donation_type: str(form, "donation_type"),

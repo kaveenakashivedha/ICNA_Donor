@@ -36,6 +36,13 @@ class PaymentUpdate:
 
 
 @dataclass
+class PaymentChanged:
+    """Something happened to a payment we started. The details are read from the gateway."""
+
+    payment_id: str
+
+
+@dataclass
 class DisputeUpdate:
     provider_dispute_id: str
     provider_payment_id: str
@@ -119,4 +126,4 @@ class PayoutUpdate:
 class WebhookMessage:
     event_id: str
     event_type: str
-    update: PaymentUpdate | DisputeUpdate | RefundUpdate | ScheduleChanged | CardReady | None  # None when DRP does not need the event
+    update: PaymentUpdate | PaymentChanged | DisputeUpdate | RefundUpdate | ScheduleChanged | CardReady | None  # None when DRP does not need the event

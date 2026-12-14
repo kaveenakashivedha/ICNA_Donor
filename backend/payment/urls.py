@@ -1,8 +1,8 @@
 from django.urls import path
 
 from .views import (
-    CheckoutSessionView, PaymentStatusView, StripeWebhookView,
-    SubscriptionCardView, SubscriptionDetailView, SubscriptionListView,
+    CheckoutSessionView, PaymentMethodsView, PaymentStatusView,
+    SubscriptionCardView, SubscriptionDetailView, SubscriptionListView, WebhookView,
 )
 from .views_finance import (
     DisputeListView, PaymentDetailView, PaymentListView, ReconciliationResolveView,
@@ -11,7 +11,9 @@ from .views_finance import (
 
 urlpatterns = [
     path("checkout-session/", CheckoutSessionView.as_view(), name="checkout-session"),
-    path("webhook/", StripeWebhookView.as_view(), name="stripe-webhook"),
+    path("methods/", PaymentMethodsView.as_view(), name="payment-methods"),
+    path("webhook/", WebhookView.as_view(), {"gateway": "stripe"}, name="stripe-webhook"),
+    path("webhook/paypal/", WebhookView.as_view(), {"gateway": "paypal"}, name="paypal-webhook"),
     path("subscriptions/", SubscriptionListView.as_view(), name="subscriptions"),
     path("subscriptions/<uuid:schedule_id>/", SubscriptionDetailView.as_view(), name="subscription-detail"),
     path("subscriptions/<uuid:schedule_id>/card/", SubscriptionCardView.as_view(), name="subscription-card"),

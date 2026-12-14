@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { giveAction } from "~/actions/give";
 import { Flash, Icon } from "~/components/ui";
-import type { DesignationOptions } from "~/lib/giving";
+import type { DesignationOptions, PaymentMethod } from "~/lib/giving";
 
 const PRESETS = ["25", "50", "100", "250"];
 const FREQUENCIES = [
@@ -44,11 +44,14 @@ function Choice({ label, name, options }: { label: string; name: string; options
   );
 }
 
-export function GiveForm({ email, options, defaultAmount, defaultFrequency }: { email: string; options: DesignationOptions; defaultAmount?: string; defaultFrequency?: string }) {
+export function GiveForm({ email, options, methods, defaultAmount, defaultFrequency }: { email: string; options: DesignationOptions; methods: PaymentMethod[]; defaultAmount?: string; defaultFrequency?: string }) {
   const [state, action, pending] = useActionState(giveAction, {});
   const [amount, setAmount] = useState(defaultAmount ?? "");
   const [frequency, setFrequency] = useState(FREQUENCIES.some((f) => f.value === defaultFrequency) ? defaultFrequency! : "");
   const [message, setMessage] = useState("");
+  const [chosen, setChosen] = useState(methods[0]?.id ?? "");
+  const method = frequency ? "" : chosen; // Recurring gifts are always by card
+  const paypal = method === "paypal";
 
   return (
     <form action={action} className="card card-pad mx-auto max-w-2xl space-y-5">
@@ -100,10 +103,26 @@ export function GiveForm({ email, options, defaultAmount, defaultFrequency }: { 
         <textarea id="message" name="message" rows={2} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} className="input" />
       </section>
 
+      {methods.length > 1 && (
+        <section>
+          <h2 className="text-[15px] font-semibold">How would you like to pay?</h2>
+          {frequency ? <p className="text-[13px] text-ink-muted">Recurring gifts are paid by card.</p> : (
+            <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="How would you like to pay?">
+              {methods.map((m) => (
+                <button key={m.id} type="button" aria-pressed={method === m.id} onClick={() => setChosen(m.id)} className={`h-10 rounded-lg border text-[14px] ${method === m.id ? "border-brand-700 bg-brand-50 font-medium text-brand-800" : "border-line hover:bg-mist"}`}>
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      <input type="hidden" name="gateway" value={method} />
+
       <button type="submit" disabled={pending} className="btn-primary h-12 w-full">
-        <Icon name="card" size={17} /> {pending ? "Opening secure payment…" : "Continue to secure payment"}
+        <Icon name={paypal ? "external" : "card"} size={17} /> {pending ? "Opening secure payment…" : paypal ? "Continue to PayPal" : "Continue to secure payment"}
       </button>
-      <p className="text-center text-[12px] text-ink-muted">Secure payment processing by Stripe. Card details are never stored in this portal.</p>
+      <p className="text-center text-[12px] text-ink-muted">Secure payment processing by {paypal ? "PayPal" : "Stripe"}. Card details are never stored in this portal.</p>
     </form>
   );
 }

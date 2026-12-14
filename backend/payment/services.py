@@ -41,6 +41,13 @@ def refresh_payment(payment):
     return payment
 
 
+def refresh_payment_by_id(gateway, payment_id):
+    payment = PaymentIntent.objects.filter(id=payment_id, gateway=gateway).first()
+    if payment:
+        return refresh_payment(payment)
+    logger.warning("Payment %s is not known to DRP", payment_id)
+
+
 @transaction.atomic(using="payment")
 def apply_payment_update(gateway, update):
     """

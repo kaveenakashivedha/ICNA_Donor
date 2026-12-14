@@ -40,6 +40,8 @@ export type Payment = {
   project: string;
 };
 
+export type PaymentMethod = { id: string; name: string };
+
 export type DesignationOptions = { donate_to: string[]; donation_type: string[]; project: string[] };
 
 /** The most specific thing we know about where a gift went. */

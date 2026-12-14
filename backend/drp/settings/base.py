@@ -140,6 +140,12 @@ STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")
 STRIPE_WEBHOOK_SECRET = config("STRIPE_WEBHOOK_SECRET", default="")
 STRIPE_PUBLISHABLE_KEY = config("STRIPE_PUBLISHABLE_KEY", default="")
 
+# --- PayPal ---
+PAYPAL_CLIENT_ID = config("PAYPAL_CLIENT_ID", default="")
+PAYPAL_CLIENT_SECRET = config("PAYPAL_CLIENT_SECRET", default="")
+PAYPAL_WEBHOOK_ID = config("PAYPAL_WEBHOOK_ID", default="")
+PAYPAL_LIVE = config("PAYPAL_LIVE", default=False, cast=bool)  # False: PayPal's sandbox, with no real money
+
 # --- Salesforce ---
 SF_USERNAME = config("SF_USERNAME", default="")
 SF_PASSWORD = config("SF_PASSWORD", default="")

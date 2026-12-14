@@ -30,6 +30,11 @@ NOW = datetime(2026, 12, 1, 15, tzinfo=tz.utc)
 class FakeGateway:
     """Behaves like a payment gateway, and counts what it was asked to do."""
 
+    label, ledger_delay = "Card", timedelta(hours=1)
+
+    def is_configured(self):
+        return True
+
     def __init__(self):
         self.refunds, self.error, self.state = {}, None, None
         self.disputes, self.ledger, self.payouts, self.payout_lines, self.calls = [], [], [], {}, []
@@ -98,7 +103,8 @@ class FakeGateway:
 
 
 @pytest.fixture(autouse=True)
-def gateway(monkeypatch):
+def gateway(monkeypatch, settings):
+    settings.PAYPAL_CLIENT_ID = ""  # Only the stand-in is in use
     fake = FakeGateway()
     monkeypatch.setitem(gateways.GATEWAYS, "stripe", fake)
     monkeypatch.setattr("payment.services._deliver_soon", lambda: None)

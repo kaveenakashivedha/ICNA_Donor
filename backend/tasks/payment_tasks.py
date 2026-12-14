@@ -37,7 +37,7 @@ def check_pending_payments():
     now = timezone.now()
     waiting = PaymentIntent.objects.filter(
         status=PaymentIntent.Status.PENDING,
-        created_at__range=(now - timedelta(days=3), now - timedelta(minutes=10)),
+        created_at__range=(now - timedelta(days=14), now - timedelta(minutes=10)),  # PayPal can review one for days
     ).exclude(provider_session_id="")
     for payment in waiting:
         try:
@@ -90,10 +90,15 @@ def check_pending_refunds():
 
 @shared_task
 def compare_with_gateway(run_id=None):
-    """Compare DRP with the gateway's ledger. Finance can also start this from the Reconciliation page."""
+    """Compare DRP with each gateway's ledger. Finance can also start this from the Reconciliation page."""
+    from payment.gateways import configured_gateways
     from payment.models import ReconciliationRun
     from payment.reconciliation import open_run, run
 
-    reconciliation = ReconciliationRun.objects.get(id=run_id) if run_id else open_run()
-    if reconciliation:
-        run(reconciliation)
+    if run_id:
+        run(ReconciliationRun.objects.get(id=run_id))
+        return
+    for name in configured_gateways():
+        reconciliation = open_run(name)
+        if reconciliation:
+            run(reconciliation)

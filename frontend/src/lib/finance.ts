@@ -53,6 +53,7 @@ export type Dispute = Donor & {
 
 export type PayoutRow = {
   id: string;
+  gateway: string;
   reference: string;
   arrival_date: string;
   amount_cents: number;
@@ -66,6 +67,7 @@ export type PayoutRow = {
 
 export type LedgerException = {
   id: string;
+  gateway: string;
   reference: string;
   type: string;
   description: string;

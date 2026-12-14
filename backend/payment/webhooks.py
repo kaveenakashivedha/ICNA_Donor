@@ -1,14 +1,15 @@
 from django.db import transaction
 from django.utils import timezone
 
-from payment.gateways.base import CardReady, DisputeUpdate, PaymentUpdate, RefundUpdate, ScheduleChanged
+from payment.gateways.base import CardReady, DisputeUpdate, PaymentChanged, PaymentUpdate, RefundUpdate, ScheduleChanged
 from payment.models import WebhookEvent
 from payment.recurring import apply_new_card, refresh_schedule_by_id
 from payment.refunds import apply_refund_update
-from payment.services import apply_dispute_update, apply_payment_update
+from payment.services import apply_dispute_update, apply_payment_update, refresh_payment_by_id
 
 HANDLERS = {
     PaymentUpdate: apply_payment_update,
+    PaymentChanged: lambda gateway, update: refresh_payment_by_id(gateway, update.payment_id),
     DisputeUpdate: apply_dispute_update,
     RefundUpdate: apply_refund_update,
     ScheduleChanged: lambda gateway, update: refresh_schedule_by_id(gateway, update.schedule_id),

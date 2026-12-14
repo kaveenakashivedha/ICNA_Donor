@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import stripe
@@ -72,6 +72,12 @@ def own_id(obj, name):
 
 
 class StripeGateway:
+    label = "Card"
+    ledger_delay = timedelta(hours=1)
+
+    def is_configured(self):
+        return settings.STRIPE_SECRET_KEY not in ("", "sk_test_", "sk_live_")  # Placeholders from .env.example
+
     # --- One-time gifts ---
 
     def create_checkout(self, payment):
@@ -426,9 +432,7 @@ class StripeGateway:
         donate_to = gift.metadata.get("donate_to")
         return f"Donation to {donate_to}" if donate_to else "Donation to ICNA"
 
-    @staticmethod
-    def _api_key():
-        key = settings.STRIPE_SECRET_KEY
-        if not key or key in ("sk_test_", "sk_live_"):  # Placeholder from .env.example
+    def _api_key(self):
+        if not self.is_configured():
             raise GatewayNotConfigured("Stripe secret key is not set.")
-        return key
+        return settings.STRIPE_SECRET_KEY

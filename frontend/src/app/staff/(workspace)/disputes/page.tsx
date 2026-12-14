@@ -40,7 +40,7 @@ export default async function DisputesPage({ searchParams }: { searchParams: Sea
     <>
       <PageHeader
         title="Payment disputes"
-        description="A dispute starts when a donor asks their bank to take a payment back. Answer with evidence in Stripe before the deadline."
+        description="A dispute starts when a donor asks their bank or PayPal to take a payment back. Answer with evidence at the payment service before the deadline."
         actions={<form action={compareAction}><input type="hidden" name="back" value="/staff/disputes" /><button className="btn-secondary"><Icon name="refresh" size={15} /> Check now</button></form>}
       />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />

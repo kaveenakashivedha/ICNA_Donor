@@ -28,6 +28,7 @@ def stripe_api(settings, monkeypatch):
     """A stand-in for Stripe that remembers sessions, so tests can mark them paid."""
     settings.STRIPE_SECRET_KEY = "sk_test_unit"
     settings.STRIPE_WEBHOOK_SECRET = SECRET
+    settings.PAYPAL_CLIENT_ID = ""
     sessions = {}
 
     def create(**params):

@@ -26,7 +26,7 @@ export default async function RefundsPage({ searchParams }: { searchParams: Sear
       <PageHeader title="Refunds" description="Find an online payment to refund all or part of it. Offline gifts are not refunded here." />
       <section className="table-wrap">
         <form className="flex gap-2 p-4">
-          <input name="q" defaultValue={q} placeholder="Donor name, email or Stripe payment ID" aria-label="Search payments" className="input max-w-sm" />
+          <input name="q" defaultValue={q} placeholder="Donor name, email or payment ID" aria-label="Search payments" className="input max-w-sm" />
           <button className="btn-secondary">Search</button>
         </form>
         {payments.results.length ? (

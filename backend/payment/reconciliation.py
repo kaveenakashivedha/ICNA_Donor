@@ -6,10 +6,10 @@ import logging
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
-from payment.gateways import get_gateway
+from payment.gateways import configured_gateways, get_gateway
 from payment.models import (
     Gateway, PaymentIntent, PaymentRefund, Payout, ReconciliationEntry, ReconciliationRun,
 )
@@ -112,14 +112,32 @@ def save_line(gateway, line, payout=None):
     )
 
 
+def _last_completed():
+    """The last successful comparison of each gateway in use, or None where there was none."""
+    runs = ReconciliationRun.objects.filter(status=Run.COMPLETED)
+    return {name: runs.filter(gateway=name).first() for name in configured_gateways()}
+
+
+def last_checked():
+    """When everything was last compared: the oldest of the gateways. None if one was never compared."""
+    runs = list(_last_completed().values())
+    return min(r.finished_at for r in runs) if runs and all(runs) else None
+
+
+def latest_status():
+    """One answer for all gateways. A problem with any of them is shown."""
+    latest = [ReconciliationRun.objects.filter(gateway=name).first() for name in configured_gateways()]
+    found = {run.status for run in latest if run}
+    return next((s for s in (Run.RUNNING, Run.FAILED, Run.COMPLETED) if s in found), None)
+
+
 def missing_at_gateway():
     """Payments DRP counted, but the gateway's ledger does not show."""
-    last = ReconciliationRun.objects.filter(status=Run.COMPLETED).first()
-    if not last:
-        return PaymentIntent.objects.none()
-    return PaymentIntent.objects.filter(
-        gateway=last.gateway, confirmed_at__lt=last.started_at - timedelta(hours=1), ledger_entries=None
-    )
+    expected = Q(pk__in=[])
+    for name, last in _last_completed().items():
+        if last:
+            expected |= Q(gateway=name, confirmed_at__lt=last.started_at - get_gateway(name).ledger_delay)
+    return PaymentIntent.objects.filter(expected, ledger_entries=None)
 
 
 @transaction.atomic(using="payment")
@@ -146,6 +164,7 @@ def serialize_payout(payout):
         result = "exceptions" if payout.entries.filter(match__in=ReconciliationEntry.EXCEPTIONS).exists() else "reconciled"
     return {
         "id": str(payout.id),
+        "gateway": payout.get_gateway_display(),
         "reference": payout.provider_payout_id,
         "arrival_date": payout.arrival_date,
         "amount_cents": payout.amount,
@@ -161,6 +180,7 @@ def serialize_payout(payout):
 def serialize_entry(entry):
     return {
         "id": str(entry.id),
+        "gateway": entry.get_gateway_display(),
         "reference": entry.provider_transaction_id,
         "type": entry.transaction_type,
         "description": entry.description,

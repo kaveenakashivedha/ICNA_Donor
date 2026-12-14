@@ -13,11 +13,13 @@ from rest_framework.views import APIView
 from core.audit import record_audit
 from core.permissions import IsFinanceAdmin
 from payment import recurring
-from payment.gateways import get_gateway
+from payment.gateways import configured_gateways, get_gateway
 from payment.models import (
     PaymentDispute, PaymentIntent, PaymentRefund, Payout, ReconciliationEntry, ReconciliationRun, RecurringSchedule,
 )
-from payment.reconciliation import missing_at_gateway, open_run, resolve, serialize_entry, serialize_payout
+from payment.reconciliation import (
+    last_checked, latest_status, missing_at_gateway, open_run, resolve, serialize_entry, serialize_payout,
+)
 from payment.refunds import RefundNotAllowed, money_held, open_refund, refundable, send_refund
 from payment.views import Conflict, change_schedule
 
@@ -197,25 +199,20 @@ class ScheduleCancelView(FinanceView):
         return Response(recurring.serialize_schedule(schedule))
 
 
-def last_checked():
-    run = ReconciliationRun.objects.filter(status=ReconciliationRun.Status.COMPLETED).first()
-    return run.finished_at if run else None
-
-
 class ReconciliationView(FinanceView):
     """
     GET /api/v1/payments/reconciliation/ — payouts, with anything that does not match.
-    POST — compare with the gateway now. It runs in the background.
+    POST — compare with every gateway now. It runs in the background.
     """
 
     def get(self, request):
-        latest = ReconciliationRun.objects.first()
+        status_now = latest_status()
         exceptions = ReconciliationEntry.objects.filter(match__in=ReconciliationEntry.EXCEPTIONS)
         missing = missing_at_gateway()
         return self.paginated(
             Payout.objects.all(), serialize_payout,
             last_checked=last_checked(),
-            latest_run={"status": latest.status} if latest else None,
+            latest_run={"status": status_now} if status_now else None,
             exception_count=exceptions.count(),
             exceptions=[serialize_entry(e) for e in exceptions.select_related("payment_intent")[:100]],
             missing_count=missing.count(),
@@ -226,8 +223,8 @@ class ReconciliationView(FinanceView):
     def post(self, request):
         from tasks.payment_tasks import compare_with_gateway
 
-        run = open_run()
-        if run:
+        runs = [run for name in configured_gateways() if (run := open_run(name))]
+        for run in runs:
             try:
                 compare_with_gateway.delay(str(run.id))
             except Exception:
@@ -235,7 +232,7 @@ class ReconciliationView(FinanceView):
                     status=ReconciliationRun.Status.FAILED, finished_at=timezone.now(), last_error="Could not be queued."
                 )
                 raise
-        return Response({"started": bool(run)}, status=status.HTTP_202_ACCEPTED)
+        return Response({"started": bool(runs)}, status=status.HTTP_202_ACCEPTED)
 
 
 class ResolveSerializer(serializers.Serializer):

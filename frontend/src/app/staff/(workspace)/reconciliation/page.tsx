@@ -26,7 +26,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
       {running && <RefreshWhileWaiting />}
       <PageHeader
         title="Reconciliation"
-        description="Compares the portal's payments with Stripe's records and bank payouts. Runs by itself every six hours."
+        description="Compares the portal's payments with each payment service's records and bank payouts. Runs by itself every six hours."
         actions={<form action={compareAction}><button disabled={running} className="btn-primary"><Icon name="refresh" size={15} /> {running ? "Checking…" : "Check now"}</button></form>}
       />
       <Flash ok={running ? param(sp, "ok") : undefined} error={param(sp, "error") ?? (r.latest_run?.status === "failed" ? "The last check did not finish. Try again, or ask for help if it keeps failing." : undefined)} />
@@ -38,11 +38,11 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
 
       {r.exception_count > 0 && (
         <section className="mt-6">
-          <h2 className="mb-3 text-[15px] font-semibold">In Stripe, but different or missing in the portal{r.exception_count > r.exceptions.length && ` (first ${r.exceptions.length} of ${r.exception_count})`}</h2>
+          <h2 className="mb-3 text-[15px] font-semibold">At the payment service, but different or missing in the portal{r.exception_count > r.exceptions.length && ` (first ${r.exceptions.length} of ${r.exception_count})`}</h2>
           <div className="space-y-3">
             {r.exceptions.map((e) => (
               <article key={e.id} className="card p-4 text-[13px]">
-                <p className="font-semibold"><span className="num">{amount(e.amount_cents, e.currency)}</span> · {words(e.type)} · {dateTime(e.occurred_at)}</p>
+                <p className="font-semibold"><span className="num">{amount(e.amount_cents, e.currency)}</span> · {e.gateway} · {words(e.type)} · {dateTime(e.occurred_at)}</p>
                 <p className="mt-1 text-ink-muted">
                   {e.match === "unknown" ? "The portal has no record of this." : `The portal recorded ${money(e.expected_cents ?? 0, { cents: true })}.`} {e.description} <span className="break-all">{e.reference}</span>
                 </p>
@@ -59,9 +59,9 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
 
       {r.missing_count > 0 && (
         <section className="mt-6">
-          <h2 className="mb-3 text-[15px] font-semibold">In the portal, but not found in Stripe{r.missing_count > r.missing.length && ` (first ${r.missing.length} of ${r.missing_count})`}</h2>
+          <h2 className="mb-3 text-[15px] font-semibold">In the portal, but not found at the payment service{r.missing_count > r.missing.length && ` (first ${r.missing.length} of ${r.missing_count})`}</h2>
           <ul className="card divide-y divide-line text-[13px]">
-            {r.missing.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 px-4 py-3"><span>{p.donor_name || p.donor_email} · {dateTime(p.paid_at)} · <Link href={`/staff/refunds/${p.id}`} className="link">{p.reference}</Link></span><span className="num font-medium">{money(p.amount_cents, { cents: true })}</span></li>)}
+            {r.missing.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 px-4 py-3"><span>{p.donor_name || p.donor_email} · {p.gateway} · {dateTime(p.paid_at)} · <Link href={`/staff/refunds/${p.id}`} className="link">{p.reference}</Link></span><span className="num font-medium">{money(p.amount_cents, { cents: true })}</span></li>)}
           </ul>
         </section>
       )}
@@ -76,10 +76,10 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
                 {r.results.map((p) => (
                   <tr key={p.id}>
                     <td className="whitespace-nowrap">{calendarDate(p.arrival_date)}</td>
-                    <td className="text-[12px] text-ink-muted">{p.reference}<span className="block">{p.entries} entries</span></td>
-                    <td className="num text-right">{amount(p.gross_cents, p.currency)}</td>
-                    <td className="num text-right text-ink-muted">{amount(p.fee_cents, p.currency)}</td>
-                    <td className="num text-right">{amount(p.net_cents, p.currency)}</td>
+                    <td className="text-[12px] text-ink-muted">{p.gateway} {p.reference}{p.result !== "manual" && <span className="block">{p.entries} entries</span>}</td>
+                    <td className="num text-right">{p.result === "manual" ? "—" : amount(p.gross_cents, p.currency)}</td>
+                    <td className="num text-right text-ink-muted">{p.result === "manual" ? "—" : amount(p.fee_cents, p.currency)}</td>
+                    <td className="num text-right">{p.result === "manual" ? "—" : amount(p.net_cents, p.currency)}</td>
                     <td className="num text-right font-medium">{amount(p.amount_cents, p.currency)}</td>
                     <td><LabelBadge labels={PAYOUT_RESULT} value={p.result} /></td>
                   </tr>
@@ -87,7 +87,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
               </tbody>
             </table>
           </div>
-        ) : <Empty icon="scale" title="No payouts yet">They appear after Stripe first sends money to ICNA&apos;s bank.</Empty>}
+        ) : <Empty icon="scale" title="No payouts yet">They appear after a payment service first sends money to ICNA&apos;s bank.</Empty>}
       </section>
       <Pager page={page} pages={Math.ceil(r.count / PAGE_SIZE)} hrefFor={(p) => `/staff/reconciliation${qs({ page: p })}`} />
     </>

@@ -12,7 +12,8 @@ from core.permissions import IsDonor
 from donation.options import DESIGNATION_OPTIONS
 from payment import recurring
 from payment.gateways import (
-    GatewayError, GatewayNotConfigured, GatewayRefused, InvalidWebhook, get_gateway,
+    GATEWAYS,
+    GatewayError, GatewayNotConfigured, GatewayRefused, InvalidWebhook, configured_gateways, get_gateway,
 )
 from payment.models import Gateway, PaymentIntent, RecurringSchedule
 from payment.services import refresh_payment, start_checkout
@@ -40,7 +41,17 @@ def gateway_answers():
         raise PaymentUnavailable("The payment could not be started. Please try again.") from exc
 
 
+class PaymentMethodsView(APIView):
+    """GET /api/v1/payments/methods/ — the ways a donor can pay. Recurring gifts are always by card."""
+
+    permission_classes = [IsDonor]
+
+    def get(self, request):
+        return Response({"results": [{"id": name, "name": get_gateway(name).label} for name in configured_gateways()]})
+
+
 class CheckoutSerializer(serializers.Serializer):
+    gateway = serializers.ChoiceField(choices=list(GATEWAYS), required=False, default=Gateway.STRIPE)
     amount = serializers.IntegerField(min_value=100, max_value=99_999_999)  # cents, $1 to Stripe's limit
     donate_to = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     donation_type = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
@@ -66,9 +77,11 @@ class CheckoutSessionView(APIView):
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         designation = dict(serializer.validated_data)
-        amount = designation.pop("amount")
+        amount, gateway = designation.pop("amount"), designation.pop("gateway")
         with gateway_answers():
-            payment, url = start_checkout(donor=request.user, amount=amount, designation=designation)
+            payment, url = start_checkout(
+                donor=request.user, amount=amount, designation=designation, gateway=gateway
+            )
         return Response({"payment_id": str(payment.id), "checkout_url": url}, status=status.HTTP_201_CREATED)
 
 
@@ -96,30 +109,32 @@ class PaymentStatusView(APIView):
         })
 
 
-class StripeWebhookView(APIView):
-    """POST /api/v1/payments/webhook/ — the signature is verified before anything else."""
+class WebhookView(APIView):
+    """POST /api/v1/payments/webhook/ (Stripe) and webhook/paypal/ — verified before anything else."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
 
-    def post(self, request):
+    def post(self, request, gateway):
         try:
-            message = get_gateway(Gateway.STRIPE).read_webhook(request.body, request.headers)
-        except GatewayNotConfigured as exc:
-            raise PaymentUnavailable(str(exc)) from exc
+            message = get_gateway(gateway).read_webhook(request.body, request.headers)
+        except GatewayError as exc:
+            logger.error("%s webhook could not be read: %s", gateway, exc)
+            raise PaymentUnavailable("This message cannot be handled now.") from exc
         except InvalidWebhook as exc:
-            logger.warning("Stripe webhook rejected: %s", exc)
+            logger.warning("%s webhook rejected: %s", gateway, exc)
             raise ValidationError({"detail": "invalid signature"}) from exc
         try:
-            process_webhook(Gateway.STRIPE, message)
+            process_webhook(gateway, message)
         except Exception:
-            logger.exception("Stripe webhook %s failed", message.event_id)
-            # An error response makes Stripe send the event again later
+            logger.exception("%s webhook %s failed", gateway, message.event_id)
+            # An error response makes the gateway send the event again later
             return Response({"received": False}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         return Response({"received": True})
 
 
 class ScheduleSerializer(CheckoutSerializer):
+    gateway = None  # Always by card
     frequency = serializers.ChoiceField(choices=RecurringSchedule.Frequency.choices)
 
 
