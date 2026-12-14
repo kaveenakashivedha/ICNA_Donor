@@ -6,6 +6,7 @@ import { apiGet } from "~/lib/api";
 import { accessToken, requireDonor } from "~/lib/auth";
 import { money, plural } from "~/lib/format";
 import type { Dashboard } from "~/lib/giving";
+import { period } from "~/lib/volunteering";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -15,6 +16,7 @@ const QUICK: { href: string; label: string; icon: IconName }[] = [
   { href: "/portal/recurring", label: "Recurring giving", icon: "repeat" },
   { href: "/portal/offline", label: "Offline giving", icon: "inbox" },
   { href: "/portal/receipts", label: "Tax receipts", icon: "file" },
+  { href: "/portal/volunteer", label: "Volunteer", icon: "hand" },
 ];
 
 export default async function DashboardPage() {
@@ -49,6 +51,20 @@ export default async function DashboardPage() {
               {d.impact.map((i) => <li key={i.donation_type} className="flex justify-between"><span>{i.donation_type || "Not specified"}</span><span className="num font-semibold text-brand-800">{money(i.total_cents)}</span></li>)}
             </ul>
           ) : none}
+        </section>
+        <section className="card card-pad">
+          <CardHeader title="Upcoming events" icon="calendar" action={<MoreLink href="/portal/events">Calendar</MoreLink>} />
+          {d.events.length ? (
+            <ul className="space-y-3 text-[13px]">
+              {d.events.map((e) => <li key={e.id}><Link href={`/portal/events?month=${e.starts_at.slice(0, 7)}#event-${e.id}`} className="font-medium hover:text-brand-700">{e.name}</Link><p className="text-ink-muted">{period(e.starts_at, e.ends_at)}</p></li>)}
+            </ul>
+          ) : <p className="text-[13px] text-ink-muted">No events are scheduled.</p>}
+        </section>
+        <section className="card card-pad">
+          <CardHeader title="Your next volunteer shift" icon="hand" action={<MoreLink href="/portal/volunteer">Volunteer</MoreLink>} />
+          {d.next_shift ? (
+            <div className="text-[13px]"><p className="font-medium">{d.next_shift.job}</p><p className="text-ink-muted">{d.next_shift.event}</p><p className="text-ink-muted">{period(d.next_shift.starts_at, d.next_shift.ends_at)}</p></div>
+          ) : <p className="text-[13px] text-ink-muted">You have not joined a shift yet.</p>}
         </section>
       </div>
       <section className="table-wrap mt-4">

@@ -10,7 +10,6 @@ export default async function PortalLayout({ children }: { children: React.React
   const donor = await requireDonor();
   const isStaff = Boolean(await getStaff());
   const unread = 0; // TODO: GET from Django API /api/notifications/unread-count/
-  const pendingSignups = 0; // TODO: GET from Django API /api/volunteer/pending-count/
 
   const groups: NavGroup[] = [
     {
@@ -31,7 +30,7 @@ export default async function PortalLayout({ children }: { children: React.React
         { href: "/portal/impact", label: "Impact", icon: "leaf" },
         { href: "/portal/organizations", label: "My organizations", icon: "building" },
         { href: "/portal/events", label: "Events", icon: "calendar" },
-        { href: "/portal/volunteer", label: "Volunteer", icon: "hand", badge: pendingSignups || undefined },
+        { href: "/portal/volunteer", label: "Volunteer", icon: "hand" },
       ],
     },
     {

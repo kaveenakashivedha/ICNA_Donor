@@ -150,7 +150,7 @@ ROLE_ACCESS = {
     "/api/v1/dashboard/": "donor@drp.test",
     "/api/v1/payments/subscriptions/": "donor@drp.test",
     "/api/v1/payments/disputes/": "finance@drp.test",
-    "/api/v1/volunteer/roster/": "volunteer@drp.test",
+    "/api/v1/volunteer/manage/": "volunteer@drp.test",
     "/api/v1/donor/management/": "admin@drp.test",
 }
 

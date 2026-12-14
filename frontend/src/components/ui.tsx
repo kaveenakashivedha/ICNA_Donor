@@ -153,9 +153,6 @@ export const STATUS_TONE: Record<string, Tone> = {
   DELIVERED: "green",
   RECONCILED: "green",
   DISCREPANCY: "red",
-  SIGNED_UP: "blue",
-  ATTENDED: "green",
-  NO_SHOW: "red",
 };
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -183,9 +180,6 @@ export const STATUS_LABEL: Record<string, string> = {
   DELIVERED: "Delivered",
   RECONCILED: "Reconciled",
   DISCREPANCY: "Discrepancy",
-  SIGNED_UP: "Signed up",
-  ATTENDED: "Attended",
-  NO_SHOW: "No-show",
 };
 
 /** A badge from a list of labels, such as SCHEDULE_STATUS. */

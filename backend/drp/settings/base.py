@@ -179,6 +179,8 @@ CELERY_BEAT_SCHEDULE = {
     "check-recurring-giving": {"task": "tasks.payment_tasks.check_recurring_giving", "schedule": 3600.0},
     "deliver-donation-events": {"task": "tasks.donation_tasks.deliver_donation_events", "schedule": 60.0},
     "finish-receipts": {"task": "tasks.donation_tasks.finish_receipts", "schedule": 600.0},
+    "deliver-core-events": {"task": "tasks.core_tasks.deliver_core_events", "schedule": 60.0},
+    "remind-volunteers": {"task": "tasks.core_tasks.remind_volunteers", "schedule": 600.0},
     "send-waiting-emails": {"task": "tasks.communication_tasks.send_waiting_emails", "schedule": 60.0},
     "compare-with-gateway": {"task": "tasks.payment_tasks.compare_with_gateway", "schedule": 6 * 3600.0},
 }

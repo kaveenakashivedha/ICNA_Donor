@@ -2,66 +2,12 @@
 import { Field, Select } from "~/components/ui";
 import { CATEGORY_LABEL } from "~/lib/format";
 
-const local = (d?: Date | null) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "");
-
 function OrgPicker({ orgs, value, locked }: { orgs: Organization[]; value?: number; locked: boolean }) {
   if (locked) return null;
   return (
     <Select label="Organization" name="organizationId" defaultValue={value} required>
       {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
     </Select>
-  );
-}
-
-export function EventForm({ event, orgs, locked }: { event?: Event; orgs: Organization[]; locked: boolean }) {
-  return (
-    <form action={saveEventAction} className="card card-pad grid gap-4 sm:grid-cols-2">
-      {event && <input type="hidden" name="eventId" value={event.id} />}
-      <Field label="Title" name="title" defaultValue={event?.title} required className="sm:col-span-2" />
-      <OrgPicker orgs={orgs} value={event?.organizationId} locked={locked} />
-      <Field label="Location" name="location" defaultValue={event?.location} required />
-      <Field label="Starts" name="startsAt" type="datetime-local" defaultValue={local(event?.startsAt)} required />
-      <Field label="Ends" name="endsAt" type="datetime-local" defaultValue={local(event?.endsAt)} required />
-      <Field label="Capacity" name="capacity" type="number" min={1} defaultValue={event?.capacity ?? ""} hint="Leave empty for unlimited RSVPs." />
-      <Select label="Status" name="status" defaultValue={event?.status ?? "DRAFT"}>
-        <option value="DRAFT">Draft — hidden from donors</option>
-        <option value="PUBLISHED">Published</option>
-        <option value="CANCELLED">Cancelled</option>
-      </Select>
-      <div className="sm:col-span-2">
-        <label htmlFor="description" className="label">Description</label>
-        <textarea id="description" name="description" rows={4} defaultValue={event?.description} className="input" />
-      </div>
-      <div className="sm:col-span-2"><button className="btn-primary">{event ? "Save event" : "Create event"}</button></div>
-    </form>
-  );
-}
-
-export function ShiftForm({ shift, orgs, events, locked }: { shift?: VolunteerShift; orgs: Organization[]; events: Event[]; locked: boolean }) {
-  return (
-    <form action={saveShiftAction} className="card card-pad grid gap-4 sm:grid-cols-2">
-      {shift && <input type="hidden" name="shiftId" value={shift.id} />}
-      <Field label="Shift title" name="title" defaultValue={shift?.title} required placeholder="Pantry sorting" className="sm:col-span-2" />
-      <OrgPicker orgs={orgs} value={shift?.organizationId} locked={locked} />
-      <Select label="Linked event (optional)" name="eventId" defaultValue={shift?.eventId ?? ""}>
-        <option value="">None</option>
-        {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
-      </Select>
-      <Field label="Starts" name="startsAt" type="datetime-local" defaultValue={local(shift?.startsAt)} required />
-      <Field label="Ends" name="endsAt" type="datetime-local" defaultValue={local(shift?.endsAt)} required />
-      <Field label="Location" name="location" defaultValue={shift?.location} required />
-      <Field label="Volunteers needed" name="slots" type="number" min={1} defaultValue={shift?.slots ?? 6} required />
-      <Select label="Status" name="status" defaultValue={shift?.status ?? "PUBLISHED"}>
-        <option value="PUBLISHED">Published</option>
-        <option value="DRAFT">Draft</option>
-        <option value="CANCELLED">Cancelled</option>
-      </Select>
-      <div className="sm:col-span-2">
-        <label htmlFor="description" className="label">What volunteers will do</label>
-        <textarea id="description" name="description" rows={3} defaultValue={shift?.description} className="input" />
-      </div>
-      <div className="sm:col-span-2"><button className="btn-primary">{shift ? "Save shift" : "Publish shift"}</button></div>
-    </form>
   );
 }
 

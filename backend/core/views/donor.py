@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.models import DRPRole, NotificationPreference, PortalUser
-from core.permissions import IsFinanceAdmin
+from core.permissions import IsFinanceOrCoordinator
 from core.services import PREFERENCES, preferences
 
 
@@ -29,11 +29,11 @@ def serialize_user(user):
 
 class DonorSearchView(APIView):
     """
-    GET /api/v1/donor/search/?q= — Finance picks the donor an offline gift belongs to.
+    GET /api/v1/donor/search/?q= — Finance picks who gave, and coordinators who volunteers.
     Finds portal donors. TODO (phase 7): search Salesforce Contacts too.
     """
 
-    permission_classes = [IsFinanceAdmin]
+    permission_classes = [IsFinanceOrCoordinator]
 
     def get(self, request):
         words = request.query_params.get("q", "").split()

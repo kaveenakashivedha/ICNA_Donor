@@ -1,3 +1,5 @@
+import type { PortalEvent, Shift } from "~/lib/volunteering";
+
 export type Donation = {
   id: string;
   date: string;
@@ -25,6 +27,8 @@ export type Dashboard = {
   impact: (Total & { donation_type: string })[];
   recent_donations: Donation[];
   recurring: { active: number; monthly_cents: number };
+  events: PortalEvent[];
+  next_shift: Shift | null;
 };
 
 export type Payment = {

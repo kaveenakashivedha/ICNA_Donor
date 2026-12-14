@@ -12,5 +12,6 @@ urlpatterns = [
     path("api/v1/receipts/", include("donation.urls_receipts")),
     path("api/v1/communications/", include("communication.urls")),
     path("api/v1/volunteer/", include("core.urls.volunteer")),
+    path("api/v1/events/", include("core.urls.events")),
     path("health", include("core.urls.health")),
 ]

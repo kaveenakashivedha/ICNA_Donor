@@ -1,61 +1,54 @@
-// @ts-nocheck
-import { requireDonor } from "~/lib/auth";
 import type { Metadata } from "next";
-import { Empty, Flash, Icon, OrgMark, PageHeader, Stat, StatusBadge } from "~/components/ui";
-import { date, hoursBetween, time } from "~/lib/format";
+import { joinShiftAction, leaveShiftAction } from "~/actions/volunteering";
+import { Badge, Empty, Flash, Icon, LabelBadge, PageHeader, Stat } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { accessToken, requireDonor } from "~/lib/auth";
 import { param, type SearchParams } from "~/lib/form";
+import { date, plural } from "~/lib/format";
+import { SIGNUP_STATUS, period, type CountedShift, type MyShift, type Shift } from "~/lib/volunteering";
 
 export const metadata: Metadata = { title: "Volunteer" };
 
-export default async function VolunteerPage({ searchParams }: { searchParams: SearchParams }) {
-  const donor = await requireDonor();
-  const sp = await searchParams;
-  const now = new Date();
-  const [open, mine] = await Promise.all([
-    db.volunteerShift.findMany({
-      where: { status: "PUBLISHED", startsAt: { gte: now } },
-      orderBy: { startsAt: "asc" },
-      include: { organization: true, event: true, signups: { where: { status: { in: ["SIGNED_UP", "ATTENDED"] } }, select: { donorId: true } } },
-    }),
-    db.shiftSignup.findMany({
-      where: { donorId: donor.id, status: { not: "CANCELLED" } },
-      orderBy: { shift: { startsAt: "desc" } },
-      include: { shift: { include: { organization: true } } },
-    }),
-  ]);
-  const upcoming = mine.filter((s) => s.shift.startsAt >= now && s.status === "SIGNED_UP");
-  const past = mine.filter((s) => s.shift.startsAt < now);
-  const hours = Math.round(past.filter((s) => s.status === "ATTENDED").reduce((sum, s) => sum + hoursBetween(s.shift.startsAt, s.shift.endsAt), 0) * 10) / 10;
-  const joined = new Set(upcoming.map((s) => s.shiftId));
+type Volunteering = { open: CountedShift[]; coming: MyShift[]; history: MyShift[]; completed: number; hours: number };
 
+function ShiftCard({ shift, children }: { shift: Shift; children: React.ReactNode }) {
+  return (
+    <article className="card card-pad flex flex-col">
+      <h3 className="font-semibold">{shift.job}</h3>
+      <p className="text-[13px] text-ink-muted">{shift.event}</p>
+      <p className="mt-3 flex items-center gap-1.5 text-[13px]"><Icon name="clock" size={14} /> {period(shift.starts_at, shift.ends_at)}</p>
+      {shift.location && <p className="mt-1 flex items-center gap-1.5 text-[13px]"><Icon name="pin" size={14} /> {shift.location}</p>}
+      {shift.description && <p className="mt-3 whitespace-pre-line text-[13px] text-ink-soft">{shift.description}</p>}
+      <div className="mt-auto flex items-center justify-between gap-3 pt-4">{children}</div>
+    </article>
+  );
+}
+
+export default async function VolunteerPage({ searchParams }: { searchParams: SearchParams }) {
+  await requireDonor();
+  const sp = await searchParams;
+  const v = await apiGet<Volunteering>("/api/v1/volunteer/", await accessToken());
+  const joined = new Set(v.coming.map((s) => s.id));
+  const open = v.open.filter((s) => !joined.has(s.id));
   return (
     <>
-      <PageHeader title="Volunteer" description="Give your time. Sign up for shifts and keep track of your volunteer hours." />
+      <PageHeader title="Volunteer" description="Give your time. Join a shift and keep track of your hours." />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />
       <div className="grid gap-4 md:grid-cols-3">
-        <Stat label="Upcoming shifts" icon="calendar" value={upcoming.length} sub={upcoming[0] ? `Next: ${date(upcoming[0].shift.startsAt)}` : "None booked"} />
-        <Stat label="Hours volunteered" icon="clock" value={hours} sub="From attended shifts" />
-        <Stat label="Shifts attended" icon="hand" value={past.filter((s) => s.status === "ATTENDED").length} sub="Thank you!" tone="green" />
+        <Stat label="Upcoming shifts" icon="calendar" value={v.coming.length} sub={v.coming[0] ? `Next: ${date(v.coming[0].starts_at)}` : "None yet"} />
+        <Stat label="Hours volunteered" icon="clock" value={v.hours} sub="Recorded by the coordinator" />
+        <Stat label="Shifts completed" icon="hand" value={v.completed} />
       </div>
 
-      {upcoming.length > 0 && (
+      {v.coming.length > 0 && (
         <section className="mt-8">
-          <h2 className="mb-3 text-[15px] font-semibold">Your upcoming shifts</h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {upcoming.map((s) => (
-              <div key={s.id} className="card flex items-center gap-4 p-4">
-                <OrgMark org={s.shift.organization} size={40} />
-                <div className="min-w-0 flex-1 text-[13px]">
-                  <p className="font-semibold">{s.shift.title}</p>
-                  <p className="text-ink-muted">{date(s.shift.startsAt, "long")} · {time(s.shift.startsAt)}–{time(s.shift.endsAt)}</p>
-                  <p className="text-ink-muted">{s.shift.location}</p>
-                </div>
-                <form action={shiftAction}>
-                  <input type="hidden" name="shiftId" value={s.shiftId} />
-                  <input type="hidden" name="intent" value="leave" />
-                  <button type="submit" className="btn-ghost btn-sm">Leave</button>
-                </form>
-              </div>
+          <h2 className="mb-3 text-[15px] font-semibold">Your shifts</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {v.coming.map((s) => (
+              <ShiftCard key={s.id} shift={s}>
+                <Badge tone="green" icon="check">You are signed up</Badge>
+                {s.can_leave && <form action={leaveShiftAction}><input type="hidden" name="id" value={s.id} /><button className="btn-ghost btn-sm" aria-label={`Leave ${s.job}`}>Leave shift</button></form>}
+              </ShiftCard>
             ))}
           </div>
         </section>
@@ -64,73 +57,32 @@ export default async function VolunteerPage({ searchParams }: { searchParams: Se
       <section className="mt-8">
         <h2 className="mb-3 text-[15px] font-semibold">Open shifts</h2>
         {open.length ? (
-          <div className="table-wrap">
-            <div className="table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Shift</th>
-                    <th>When</th>
-                    <th>Where</th>
-                    <th>Spots</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {open.map((s) => {
-                    const left = s.slots - s.signups.length;
-                    return (
-                      <tr key={s.id}>
-                        <td>
-                          <div className="flex items-center gap-3">
-                            <OrgMark org={s.organization} size={30} />
-                            <div>
-                              <p className="font-medium">{s.title}</p>
-                              <p className="text-[12px] text-ink-muted">{s.organization.name}{s.event ? ` · ${s.event.title}` : ""}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap">
-                          <p>{date(s.startsAt)}</p>
-                          <p className="text-[12px] text-ink-muted">{time(s.startsAt)} – {time(s.endsAt)}</p>
-                        </td>
-                        <td className="text-ink-soft"><span className="inline-flex items-center gap-1"><Icon name="pin" size={13} />{s.location}</span></td>
-                        <td className="num whitespace-nowrap">{left > 0 ? `${left} of ${s.slots}` : <span className="text-ink-muted">Full</span>}</td>
-                        <td className="text-right">
-                          {joined.has(s.id) ? (
-                            <span className="text-[13px] font-medium text-brand-700">Signed up</span>
-                          ) : (
-                            <form action={shiftAction}>
-                              <input type="hidden" name="shiftId" value={s.id} />
-                              <button type="submit" disabled={left <= 0} className="btn-primary btn-sm">Sign up</button>
-                            </form>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {open.map((s) => (
+              <ShiftCard key={s.id} shift={s}>
+                <span className="text-[13px] text-ink-muted">{s.open ? `${plural(s.open, "place")} left` : "Full"}</span>
+                {s.open > 0 && <form action={joinShiftAction}><input type="hidden" name="id" value={s.id} /><button className="btn-primary btn-sm" aria-label={`Join ${s.job}`}>Join shift</button></form>}
+              </ShiftCard>
+            ))}
           </div>
         ) : (
-          <div className="card"><Empty icon="hand" title="No open shifts">New volunteer opportunities are posted here.</Empty></div>
+          <div className="card"><Empty icon="hand" title="No open shifts">New volunteer shifts are posted here.</Empty></div>
         )}
       </section>
 
-      {past.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3 text-[15px] font-semibold">History</h2>
-          <div className="table-wrap">
+      {v.history.length > 0 && (
+        <section className="table-wrap mt-8">
+          <h2 className="px-5 py-4 text-[15px] font-semibold">Past shifts</h2>
+          <div className="table-scroll">
             <table className="table">
+              <thead><tr><th>Shift</th><th>Date</th><th className="text-right">Hours</th><th>Status</th></tr></thead>
               <tbody>
-                {past.map((s) => (
+                {v.history.map((s) => (
                   <tr key={s.id}>
-                    <td className="font-medium">{s.shift.title}</td>
-                    <td className="text-ink-muted">{s.shift.organization.name}</td>
-                    <td className="whitespace-nowrap">{date(s.shift.startsAt)}</td>
-                    <td className="num">{hoursBetween(s.shift.startsAt, s.shift.endsAt).toFixed(1)} h</td>
-                    <td><StatusBadge status={s.status} /></td>
+                    <td><p className="font-medium">{s.job}</p><p className="text-[12px] text-ink-muted">{s.event}</p></td>
+                    <td className="whitespace-nowrap">{date(s.starts_at)}</td>
+                    <td className="num text-right">{s.logged_hours === null ? "—" : Number(s.logged_hours)}</td>
+                    <td>{s.status === "confirmed" ? <Badge>Not recorded yet</Badge> : <LabelBadge labels={SIGNUP_STATUS} value={s.status} />}</td>
                   </tr>
                 ))}
               </tbody>

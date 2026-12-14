@@ -137,6 +137,111 @@ class NotificationPreference(models.Model):
         db_table = "notification_preferences"
 
 
+class EventCampaign(models.Model):
+    """
+    An event with its dates, shown on the donor calendar. Volunteer jobs belong to one.
+    In Salesforce this is a Campaign. TODO (phase 7): sync it, along with jobs, shifts and hours.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80)  # The limit of a Salesforce Campaign name
+    description = models.TextField(blank=True)
+    location = models.CharField(max_length=255, blank=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    is_published = models.BooleanField(default=False)
+    sf_campaign_id = models.CharField(max_length=18, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "event_campaigns"
+        ordering = ["starts_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="event_ends_after_start"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class VolunteerJob(models.Model):
+    """A role volunteers can take on, such as Registration desk. Its shifts say when."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    campaign = models.ForeignKey(EventCampaign, on_delete=models.PROTECT, related_name="jobs")
+    name = models.CharField(max_length=80)
+    description = models.TextField(blank=True)
+    location = models.CharField(max_length=255, blank=True)  # Empty: same place as the event
+    is_published = models.BooleanField(default=False)
+    sf_job_id = models.CharField(max_length=18, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "volunteer_jobs"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class VolunteerShift(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job = models.ForeignKey(VolunteerJob, on_delete=models.PROTECT, related_name="shifts")
+    starts_at = models.DateTimeField(db_index=True)
+    ends_at = models.DateTimeField()
+    places = models.PositiveIntegerField()
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.TextField(blank=True)
+    sf_shift_id = models.CharField(max_length=18, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "volunteer_shifts"
+        ordering = ["starts_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="shift_ends_after_start"),
+            models.CheckConstraint(condition=models.Q(places__gte=1), name="shift_has_places"),
+        ]
+
+    def __str__(self):
+        return f"{self.job} {self.starts_at:%Y-%m-%d %H:%M}"
+
+    @property
+    def hours(self):
+        return round((self.ends_at - self.starts_at).total_seconds() / 3600, 2)
+
+
+class ShiftSignup(models.Model):
+    """One person on one shift's roster. Someone who leaves and joins again keeps the same record."""
+
+    class Status(models.TextChoices):
+        CONFIRMED = "confirmed", "Confirmed"
+        CANCELLED = "cancelled", "Cancelled"
+        COMPLETED = "completed", "Completed"
+        NO_SHOW = "no_show", "No-show"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shift = models.ForeignKey(VolunteerShift, on_delete=models.PROTECT, related_name="signups")
+    volunteer = models.ForeignKey(PortalUser, on_delete=models.PROTECT, related_name="shift_signups")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CONFIRMED)
+    hours = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)  # Once attendance is recorded
+    joined_at = models.DateTimeField()
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    sf_hours_id = models.CharField(max_length=18, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "shift_signups"
+        ordering = ["joined_at"]
+        constraints = [models.UniqueConstraint(fields=["shift", "volunteer"], name="signup_once_per_shift")]
+
+    def __str__(self):
+        return f"{self.volunteer} ({self.status})"
+
+
 class AuditEvent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(PortalUser, on_delete=models.SET_NULL, null=True)
@@ -154,6 +259,8 @@ class AuditEvent(models.Model):
 
 class OutboxEvent(AbstractOutboxEvent):
     """Events committed together with core data, e.g. VolunteerShiftJoined."""
+
+    delivery_task = "tasks.core_tasks.deliver_core_events"
 
     class Meta(AbstractOutboxEvent.Meta):
         db_table = "outbox_events"

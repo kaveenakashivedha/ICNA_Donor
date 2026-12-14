@@ -27,3 +27,10 @@ class IsFinanceOrPortalAdmin(BasePermission):
         return request.user.is_authenticated and (
             request.user.has_role(DRPRole.FINANCE) or request.user.has_role(DRPRole.PORTAL_ADMIN)
         )
+
+
+class IsFinanceOrCoordinator(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and (
+            request.user.has_role(DRPRole.FINANCE) or request.user.has_role(DRPRole.VOLUNTEER_COORDINATOR)
+        )

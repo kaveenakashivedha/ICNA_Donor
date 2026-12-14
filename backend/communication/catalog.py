@@ -16,6 +16,10 @@ class EmailType:
 
 
 GIFT = {"name": "Amina Yusuf", "amount": "$125.50", "date": "October 8, 2026", "gift": "ICNA Relief, Zakat"}
+SHIFT = {
+    "name": "Amina Yusuf", "job": "Registration desk", "event": "Community Food Drive",
+    "date": "Saturday, October 17, 2026", "time": "2:00 p.m. to 5:00 p.m.", "place": "Oakville",
+}
 PORTAL = "https://portal.example.org/portal"
 
 CATALOG = {
@@ -95,6 +99,41 @@ CATALOG = {
             "{{ donor }} submitted an offline {{ record }} of {{ amount }}.\n\nReview it here:\n{{ link }}",
             {"donor": "Amina Yusuf", "record": "donation", "amount": "$125.50", "link": "https://portal.example.org/staff/review"},
             "finance_review",
+        ),
+        EmailType(
+            "volunteer_joined", "Volunteer shift confirmed", "Sent when someone joins a shift, or a coordinator adds them.",
+            "You are signed up: {{ job }} on {{ date }}",
+            "Dear {{ name }},\n\nThank you for volunteering. You are signed up for:\n\n{{ job }}, {{ event }}\n{{ date }}, {{ time }}\n"
+            "{{ place }}\n\nIf you can no longer come, please leave the shift so someone else can take your place:\n{{ link }}",
+            {**SHIFT, "link": f"{PORTAL}/volunteer"}, "volunteer_confirmation",
+        ),
+        EmailType(
+            "volunteer_left", "Volunteer left a shift", "Sent when someone leaves a shift, or a coordinator removes them.",
+            "You are no longer signed up: {{ job }} on {{ date }}",
+            "Dear {{ name }},\n\nYou are no longer signed up for {{ job }}, {{ event }}, on {{ date }}, {{ time }}.\n\n"
+            "You can find other shifts here:\n{{ link }}",
+            {**SHIFT, "link": f"{PORTAL}/volunteer"}, "volunteer_confirmation",
+        ),
+        EmailType(
+            "volunteer_reminder", "Volunteer shift reminder", "Sent the day before a shift.",
+            "Reminder: {{ job }} on {{ date }}",
+            "Dear {{ name }},\n\nYour volunteer shift is coming up:\n\n{{ job }}, {{ event }}\n{{ date }}, {{ time }}\n{{ place }}\n\n"
+            "If you can no longer come, please leave the shift:\n{{ link }}",
+            {**SHIFT, "link": f"{PORTAL}/volunteer"}, "volunteer_reminder",
+        ),
+        EmailType(
+            "volunteer_changed", "Volunteer shift changed", "Sent to everyone signed up when a shift's time changes.",
+            "Changed: your {{ job }} shift is now on {{ date }}",
+            "Dear {{ name }},\n\nThe time of your volunteer shift changed. It is now:\n\n{{ job }}, {{ event }}\n{{ date }}, {{ time }}\n"
+            "{{ place }}\n\nIf you can no longer come, please leave the shift:\n{{ link }}",
+            {**SHIFT, "link": f"{PORTAL}/volunteer"},
+        ),
+        EmailType(
+            "volunteer_cancelled", "Volunteer shift cancelled", "Sent to everyone signed up when a shift is cancelled.",
+            "Cancelled: {{ job }} on {{ date }}",
+            "Dear {{ name }},\n\nYour volunteer shift was cancelled:\n\n{{ job }}, {{ event }}\n{{ date }}, {{ time }}\n\n"
+            "Reason: {{ reason }}\n\nYou can find other shifts here:\n{{ link }}",
+            {**SHIFT, "reason": "The venue is closed that day.", "link": f"{PORTAL}/volunteer"},
         ),
     ]
 }

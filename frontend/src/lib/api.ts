@@ -39,7 +39,7 @@ export const apiGet = <T>(path: string, token?: string) => request<T>("GET", pat
 export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>("POST", path, token, body);
 export const apiPut = <T>(path: string, body: unknown, token?: string) => request<T>("PUT", path, token, body);
 export const apiPatch = <T>(path: string, body: unknown, token?: string) => request<T>("PATCH", path, token, body);
-export const apiDelete = (path: string, token?: string) => request<void>("DELETE", path, token);
+export const apiDelete = (path: string, token?: string, body?: unknown) => request<void>("DELETE", path, token, body);
 
 /** For downloads: returns the response itself, so the file can be passed on. */
 export const fetchFile = (path: string, token: string) =>

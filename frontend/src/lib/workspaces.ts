@@ -22,7 +22,7 @@ export const WORKSPACES: (NavGroup & { roles: Role[] })[] = [
     roles: VOLUNTEER,
     items: [
       { href: "/staff/events", label: "Events", icon: "calendar" },
-      { href: "/staff/shifts", label: "Shifts & rosters", icon: "hand" },
+      { href: "/staff/shifts", label: "Volunteer administration", icon: "hand" },
     ],
   },
   {

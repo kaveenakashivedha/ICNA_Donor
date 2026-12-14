@@ -1,55 +1,47 @@
-// @ts-nocheck
-import { VOLUNTEER, requireStaff } from "~/lib/auth";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Flash, Icon, PageHeader, StatusBadge } from "~/components/ui";
-import { date, time } from "~/lib/format";
+import Link from "next/link";
+import { Badge, Empty, Flash, Icon, PageHeader } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { VOLUNTEER, accessToken, requireStaff } from "~/lib/auth";
 import { param, type SearchParams } from "~/lib/form";
+import { period, type StaffEvent } from "~/lib/volunteering";
 
 export const metadata: Metadata = { title: "Events" };
 
+const VIEWS = [{ key: "", label: "Upcoming" }, { key: "past", label: "Past" }];
+
 export default async function StaffEventsPage({ searchParams }: { searchParams: SearchParams }) {
-  const staff = await requireStaff(VOLUNTEER);
+  await requireStaff(VOLUNTEER);
   const sp = await searchParams;
-  const past = param(sp, "view") === "past";
-  const now = new Date();
-  const events = await db.event.findMany({
-    where: { ...orgScope(staff), ...(past ? { endsAt: { lt: now } } : { endsAt: { gte: now } }) },
-    orderBy: { startsAt: past ? "desc" : "asc" },
-    include: { organization: true, rsvps: { select: { guests: true } }, _count: { select: { shifts: true } } },
-  });
+  const view = param(sp, "view") === "past" ? "past" : "";
+  const { results } = await apiGet<{ results: StaffEvent[] }>(`/api/v1/events/manage/?view=${view}`, await accessToken());
   return (
     <>
-      <PageHeader title="Events" description="Publish fundraisers and community events. Donors RSVP from their portal." actions={<Link href="/staff/events/new" className="btn-primary"><Icon name="plus" size={15} /> New event</Link>} />
+      <PageHeader title="Events" description="Events on the donor calendar. Volunteer jobs belong to an event." actions={<Link href="/staff/events/new" className="btn-primary"><Icon name="plus" size={15} /> New event</Link>} />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />
-      <nav className="mb-3 flex gap-1" aria-label="Event period">
-        <Link href="/staff/events" aria-current={!past ? "page" : undefined} className={`btn btn-sm ${!past ? "bg-brand-700 text-white" : "btn-secondary"}`}>Upcoming</Link>
-        <Link href="/staff/events?view=past" aria-current={past ? "page" : undefined} className={`btn btn-sm ${past ? "bg-brand-700 text-white" : "btn-secondary"}`}>Past</Link>
+      <nav className="mb-3 flex gap-2" aria-label="Period">
+        {VIEWS.map((v) => <Link key={v.key} href={`/staff/events${v.key && `?view=${v.key}`}`} aria-current={v.key === view ? "page" : undefined} className={v.key === view ? "btn-primary" : "btn-secondary"}>{v.label}</Link>)}
       </nav>
       <div className="table-wrap">
-        {events.length ? (
+        {results.length ? (
           <div className="table-scroll">
             <table className="table">
-              <thead><tr><th>Event</th><th>When</th><th>Where</th><th className="text-right">Attending</th><th>Shifts</th><th>Status</th></tr></thead>
+              <thead><tr><th>Event</th><th>When</th><th>Where</th><th className="text-right">Volunteer jobs</th><th>Status</th></tr></thead>
               <tbody>
-                {events.map((e) => {
-                  const going = e.rsvps.reduce((s, r) => s + 1 + r.guests, 0);
-                  return (
-                    <tr key={e.id} className="hover:bg-canvas/70">
-                      <td><Link href={`/staff/events/${e.id}`} className="font-medium hover:text-brand-700">{e.title}</Link><p className="text-[12px] text-ink-muted">{e.organization.name}</p></td>
-                      <td className="whitespace-nowrap">{date(e.startsAt)}<p className="text-[12px] text-ink-muted">{time(e.startsAt)}</p></td>
-                      <td className="text-ink-soft">{e.location}</td>
-                      <td className="num text-right">{going}{e.capacity ? <span className="text-ink-muted"> / {e.capacity}</span> : ""}</td>
-                      <td className="num">{e._count.shifts}</td>
-                      <td><StatusBadge status={e.status} /></td>
-                    </tr>
-                  );
-                })}
+                {results.map((e) => (
+                  <tr key={e.id}>
+                    <td><Link href={`/staff/events/${e.id}`} className="font-medium hover:text-brand-700">{e.name}</Link></td>
+                    <td className="whitespace-nowrap">{period(e.starts_at, e.ends_at)}</td>
+                    <td>{e.location || "—"}</td>
+                    <td className="num text-right">{e.jobs}</td>
+                    <td>{e.is_published ? <Badge tone="green">Published</Badge> : <Badge>Draft</Badge>}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         ) : (
-          <Empty icon="calendar" title={past ? "No past events" : "No upcoming events"} action={<Link href="/staff/events/new" className="btn-primary">Create an event</Link>} />
+          <Empty icon="calendar" title={view ? "No past events" : "No upcoming events"} />
         )}
       </div>
     </>

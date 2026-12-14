@@ -182,7 +182,8 @@ def test_only_finance_can_review(donor, role):
     assert other.put(base, gift()).status_code == 403
     assert other.post(f"{base}approve/", {"version": record["version"]}).status_code == 403
     assert other.post(f"{base}cancel/", {"note": "x"}).status_code == 403
-    assert other.get("/api/v1/donor/search/?q=a").status_code == 403
+    # Coordinators also search for people, to add them to a roster
+    assert other.get("/api/v1/donor/search/?q=a").status_code == (200 if role == DRPRole.VOLUNTEER_COORDINATOR else 403)
 
 
 def test_donors_cannot_reach_each_others_records(donor, proofs):
