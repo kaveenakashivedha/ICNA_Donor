@@ -80,6 +80,14 @@ services:
       - ./backend/.env
     environment:
       DJANGO_SETTINGS_MODULE: drp.settings.development
+      # Override DB hosts to reach sibling containers (overrides .env values)
+      CORE_DB_HOST: db-core
+      CORE_DB_PORT: "5432"
+      DONATION_DB_HOST: db-donation
+      DONATION_DB_PORT: "5432"
+      PAYMENT_DB_HOST: db-payment
+      PAYMENT_DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
@@ -105,6 +113,13 @@ services:
       - ./backend/.env
     environment:
       DJANGO_SETTINGS_MODULE: drp.settings.development
+      CORE_DB_HOST: db-core
+      CORE_DB_PORT: "5432"
+      DONATION_DB_HOST: db-donation
+      DONATION_DB_PORT: "5432"
+      PAYMENT_DB_HOST: db-payment
+      PAYMENT_DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       redis:
         condition: service_healthy
@@ -124,6 +139,13 @@ services:
       - ./backend/.env
     environment:
       DJANGO_SETTINGS_MODULE: drp.settings.development
+      CORE_DB_HOST: db-core
+      CORE_DB_PORT: "5432"
+      DONATION_DB_HOST: db-donation
+      DONATION_DB_PORT: "5432"
+      PAYMENT_DB_HOST: db-payment
+      PAYMENT_DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       redis:
         condition: service_healthy
