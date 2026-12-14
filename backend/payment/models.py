@@ -36,6 +36,10 @@ class PaymentIntent(models.Model):
     currency = models.CharField(max_length=3, default="cad")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     metadata = models.JSONField(default=dict)  # donate_to, donation_type, project, message
+    # Set when this is one payment of a recurring gift
+    schedule = models.ForeignKey(
+        "RecurringSchedule", on_delete=models.PROTECT, null=True, blank=True, related_name="payments"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
@@ -91,50 +95,89 @@ class WebhookEvent(models.Model):
 
 
 class PaymentRefund(models.Model):
+    """
+    Money returned to a donor. Saved before the gateway is asked, so a refund is
+    never sent twice and never lost. Pending and completed refunds both use up
+    the amount that can still be refunded.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+
+    class Reason(models.TextChoices):
+        DONOR_REQUEST = "donor_request", "Donor asked for it"
+        DUPLICATE = "duplicate", "Duplicate payment"
+        WRONG_AMOUNT = "wrong_amount", "Wrong amount"
+        FRAUDULENT = "fraudulent", "Fraudulent payment"
+        OTHER = "other", "Other"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     payment_intent = models.ForeignKey(PaymentIntent, on_delete=models.PROTECT, related_name="refunds")
-    provider_refund_id = models.CharField(max_length=255, unique=True)
+    provider_refund_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
     amount = models.PositiveIntegerField()  # cents
-    reason = models.CharField(max_length=100, blank=True)
-    authorized_by_id = models.UUIDField()  # Finance Admin user ID
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    reason = models.CharField(max_length=100, choices=Reason.choices, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    last_error = models.CharField(max_length=500, blank=True)
+    # Finance Admin user ID. Empty when the refund was made directly at the gateway.
+    authorized_by_id = models.UUIDField(null=True, blank=True)
     idempotency_key = models.CharField(max_length=255, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         app_label = "payment"
         db_table = "payment_refunds"
+        ordering = ["-created_at"]
 
 
 class RecurringSchedule(models.Model):
     """Recurring payment schedule, such as a Stripe subscription."""
 
+    class Frequency(models.TextChoices):
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+        ANNUALLY = "annually", "Annually"
+
     class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for the first payment"
         ACTIVE = "active", "Active"
+        PAST_DUE = "past_due", "Payment failed"
         PAUSED = "paused", "Paused"
         CANCELLED = "cancelled", "Cancelled"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     donor_id = models.UUIDField(db_index=True)
     gateway = models.CharField(max_length=20, choices=Gateway.choices, default=Gateway.STRIPE)
-    provider_subscription_id = models.CharField(max_length=255, unique=True)
+    # Unknown until the donor finishes the first checkout
+    provider_subscription_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    provider_session_id = models.CharField(max_length=255, blank=True)
+    donor_name = models.CharField(max_length=255, blank=True)
+    donor_email = models.EmailField(blank=True)
     amount = models.PositiveIntegerField()  # cents
     currency = models.CharField(max_length=3, default="cad")
-    frequency = models.CharField(
-        max_length=20,
-        choices=[("weekly", "Weekly"), ("monthly", "Monthly"), ("annually", "Annually")],
-    )
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    frequency = models.CharField(max_length=20, choices=Frequency.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     metadata = models.JSONField(default=dict)
     next_payment_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         app_label = "payment"
         db_table = "recurring_schedules"
+        ordering = ["-created_at"]
 
 
 class PaymentDispute(models.Model):
+    # The bank has taken the money back, for now or for good
+    MONEY_HELD = ["needs_response", "under_review", "lost"]
+    # Someone must act before the deadline
+    NEEDS_ACTION = ["needs_response", "warning_needs_response"]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     payment_intent = models.ForeignKey(PaymentIntent, on_delete=models.PROTECT, related_name="disputes")
     provider_dispute_id = models.CharField(max_length=255, unique=True)
@@ -150,23 +193,95 @@ class PaymentDispute(models.Model):
         db_table = "payment_disputes"
 
 
-class ReconciliationEntry(models.Model):
+class Payout(models.Model):
+    """A transfer from the gateway to ICNA's bank account."""
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     gateway = models.CharField(max_length=20, choices=Gateway.choices, default=Gateway.STRIPE)
-    provider_payout_id = models.CharField(max_length=255)
+    provider_payout_id = models.CharField(max_length=255, unique=True)
+    amount = models.IntegerField()  # cents
+    currency = models.CharField(max_length=3)
+    status = models.CharField(max_length=20)
+    arrival_date = models.DateField()
+    # Gateways cannot say which payments a manual payout covers
+    automatic = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        app_label = "payment"
+        db_table = "payouts"
+        ordering = ["-arrival_date", "-created_at"]
+
+
+class ReconciliationRun(models.Model):
+    """One comparison of DRP's records with the gateway's."""
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gateway = models.CharField(max_length=20, choices=Gateway.choices, default=Gateway.STRIPE)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.RUNNING)
+    last_error = models.TextField(blank=True)
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = "payment"
+        db_table = "reconciliation_runs"
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gateway"], condition=models.Q(status="running"), name="one_running_reconciliation"
+            ),
+        ]
+
+
+class ReconciliationEntry(models.Model):
+    """One line of the gateway's ledger, compared with DRP's payments and refunds."""
+
+    class Match(models.TextChoices):
+        MATCHED = "matched", "Matched"
+        UNKNOWN = "unknown", "Not in DRP"
+        DIFFERENT = "different", "Different amount"
+        NOT_NEEDED = "not_needed", "No match needed"  # Such as fees and payouts
+        RESOLVED = "resolved", "Resolved by Finance"
+
+    EXCEPTIONS = [Match.UNKNOWN, Match.DIFFERENT]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gateway = models.CharField(max_length=20, choices=Gateway.choices, default=Gateway.STRIPE)
+    payout = models.ForeignKey(Payout, on_delete=models.SET_NULL, null=True, blank=True, related_name="entries")
     provider_transaction_id = models.CharField(max_length=255, unique=True)
-    payment_intent = models.ForeignKey(PaymentIntent, on_delete=models.SET_NULL, null=True)
+    payment_intent = models.ForeignKey(
+        PaymentIntent, on_delete=models.SET_NULL, null=True, related_name="ledger_entries"
+    )
+    # In the currency of ICNA's gateway balance
     amount = models.IntegerField()
     fee = models.IntegerField(default=0)
     net = models.IntegerField()
     currency = models.CharField(max_length=3)
+    # What the donor was charged or refunded, which can be in another currency
+    source_amount = models.IntegerField(null=True, blank=True)
+    source_currency = models.CharField(max_length=3, blank=True)
     transaction_type = models.CharField(max_length=50)
+    description = models.CharField(max_length=255, blank=True)
+    match = models.CharField(max_length=20, choices=Match.choices, default=Match.NOT_NEEDED)
+    resolution_note = models.CharField(max_length=500, blank=True)
+    resolved_by_id = models.UUIDField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    occurred_at = models.DateTimeField()
     available_on = models.DateField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         app_label = "payment"
         db_table = "reconciliation_entries"
+        ordering = ["-occurred_at"]
+        indexes = [models.Index(fields=["match", "occurred_at"], name="ledger_match_idx")]
 
 
 class PaymentOutboxEvent(AbstractOutboxEvent):

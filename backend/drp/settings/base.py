@@ -168,6 +168,9 @@ CELERY_BEAT_SCHEDULE = {
     # Safety nets: normally events are delivered as soon as they happen
     "deliver-payment-events": {"task": "tasks.payment_tasks.deliver_payment_events", "schedule": 60.0},
     "check-pending-payments": {"task": "tasks.payment_tasks.check_pending_payments", "schedule": 600.0},
+    "check-pending-refunds": {"task": "tasks.payment_tasks.check_pending_refunds", "schedule": 600.0},
+    "check-recurring-giving": {"task": "tasks.payment_tasks.check_recurring_giving", "schedule": 3600.0},
+    "compare-with-gateway": {"task": "tasks.payment_tasks.compare_with_gateway", "schedule": 6 * 3600.0},
 }
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 

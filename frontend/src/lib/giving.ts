@@ -24,6 +24,7 @@ export type Dashboard = {
   causes: string[];
   impact: (Total & { donation_type: string })[];
   recent_donations: Donation[];
+  recurring: { active: number; monthly_cents: number };
 };
 
 export type Payment = {

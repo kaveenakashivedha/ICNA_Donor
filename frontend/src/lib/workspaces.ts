@@ -8,7 +8,9 @@ export const WORKSPACES: (NavGroup & { roles: Role[] })[] = [
     items: [
       { href: "/staff/donations", label: "Donations", icon: "card" },
       { href: "/staff/review", label: "Offline giving review", icon: "inbox" },
-      { href: "/staff/recurring", label: "Recurring plans", icon: "repeat" },
+      { href: "/staff/refunds", label: "Refunds", icon: "refresh" },
+      { href: "/staff/disputes", label: "Disputes", icon: "alert" },
+      { href: "/staff/recurring", label: "Recurring giving", icon: "repeat" },
       { href: "/staff/receipts", label: "Receipts & statements", icon: "file" },
       { href: "/staff/reconciliation", label: "Reconciliation", icon: "scale" },
       { href: "/staff/reports", label: "Reports", icon: "chart" },

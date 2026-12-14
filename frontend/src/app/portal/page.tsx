@@ -4,7 +4,7 @@ import { DonationTable } from "~/components/donation-table";
 import { CardHeader, Empty, Icon, MoreLink, PageHeader, Stat, type IconName } from "~/components/ui";
 import { apiGet } from "~/lib/api";
 import { accessToken, requireDonor } from "~/lib/auth";
-import { money } from "~/lib/format";
+import { money, plural } from "~/lib/format";
 import type { Dashboard } from "~/lib/giving";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -24,9 +24,10 @@ export default async function DashboardPage() {
   return (
     <>
       <PageHeader title={`Welcome, ${donor.firstName || "friend"}!`} description="Thank you for making a difference in the lives of so many." />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Stat label="Giving this year" icon="trend" value={money(d.giving_current_year_cents)} sub={`${d.year} total`} href={`/portal/donations?year=${d.year}`} linkLabel="View details" />
         <Stat label="Giving last year" icon="calendar" value={money(d.giving_prior_year_cents)} sub={`${d.year - 1} total`} href={`/portal/donations?year=${d.year - 1}`} linkLabel="View details" />
+        <Stat label="Recurring giving" icon="repeat" value={<>{money(d.recurring.monthly_cents)} <span className="text-[14px] font-medium text-ink-muted">a month</span></>} sub={plural(d.recurring.active, "active gift")} href={d.recurring.active ? "/portal/recurring" : "/portal/give?frequency=monthly"} linkLabel={d.recurring.active ? "Manage" : "Set up"} />
       </div>
       <section className="card card-pad mt-4">
         <h2 className="text-[15px] font-semibold">Quick actions</h2>

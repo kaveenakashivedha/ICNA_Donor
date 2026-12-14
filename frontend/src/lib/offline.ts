@@ -66,6 +66,9 @@ export const REVIEW_STATUS: Record<OfflineRecord["review_status"], { label: stri
   cancelled: { label: "Cancelled", tone: "gray" },
 };
 
+/** Until Finance decides, the donor can edit or cancel. */
+export const DONOR_CAN_CHANGE: OfflineRecord["review_status"][] = ["pending", "returned"];
+
 export const TAX_STATUS: Record<OfflineGift["tax_status"], string> = {
   pending: "Tax: after finance review",
   eligible: "Tax eligible",

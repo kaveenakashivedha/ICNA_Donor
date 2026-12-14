@@ -6,6 +6,12 @@ import { Flash, Icon } from "~/components/ui";
 import type { DesignationOptions } from "~/lib/giving";
 
 const PRESETS = ["25", "50", "100", "250"];
+const FREQUENCIES = [
+  { value: "", label: "One time", every: "" },
+  { value: "weekly", label: "Weekly", every: "every week" },
+  { value: "monthly", label: "Monthly", every: "every month" },
+  { value: "annually", label: "Yearly", every: "every year" },
+];
 const VISIBLE = 3; // Shown as buttons, the rest are in the list
 
 function Choice({ label, name, options }: { label: string; name: string; options: string[] }) {
@@ -38,15 +44,33 @@ function Choice({ label, name, options }: { label: string; name: string; options
   );
 }
 
-export function GiveForm({ email, options, defaultAmount }: { email: string; options: DesignationOptions; defaultAmount?: string }) {
+export function GiveForm({ email, options, defaultAmount, defaultFrequency }: { email: string; options: DesignationOptions; defaultAmount?: string; defaultFrequency?: string }) {
   const [state, action, pending] = useActionState(giveAction, {});
   const [amount, setAmount] = useState(defaultAmount ?? "");
+  const [frequency, setFrequency] = useState(FREQUENCIES.some((f) => f.value === defaultFrequency) ? defaultFrequency! : "");
   const [message, setMessage] = useState("");
 
   return (
     <form action={action} className="card card-pad mx-auto max-w-2xl space-y-5">
       <Flash error={state.error} />
       <p className="text-[13px] text-ink-muted">Giving as <span className="font-medium text-ink">{email}</span></p>
+
+      <section>
+        <h2 className="text-[15px] font-semibold">How often?</h2>
+        <input type="hidden" name="frequency" value={frequency} />
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="How often?">
+          {FREQUENCIES.map((f) => (
+            <button key={f.value} type="button" aria-pressed={frequency === f.value} onClick={() => setFrequency(f.value)} className={`h-10 rounded-lg border text-[14px] ${frequency === f.value ? "border-brand-700 bg-brand-50 font-medium text-brand-800" : "border-line hover:bg-mist"}`}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {frequency && (
+          <p className="mt-2 text-[13px] text-ink-muted">
+            Your card is charged today and then {FREQUENCIES.find((f) => f.value === frequency)?.every}. You can change, pause or cancel at any time.
+          </p>
+        )}
+      </section>
 
       <section>
         <label htmlFor="amount" className="text-[15px] font-semibold">Donation amount (CAD)</label>

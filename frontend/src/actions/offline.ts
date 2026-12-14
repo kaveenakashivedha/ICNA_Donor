@@ -84,6 +84,11 @@ export async function approveAction(form: FormData) {
   await act(`${recordPath("review", form)}approve/`, { version: str(form, "version") }, `/staff/review?kind=${readKind(form)}&`, "Approved.");
 }
 
+export async function returnReviewAction(form: FormData) {
+  await requireStaff(FINANCE);
+  await act(`${recordPath("review", form)}return/`, { note: str(form, "note") }, `/staff/review?kind=${readKind(form)}&`, "Returned to the donor for changes.");
+}
+
 export async function cancelReviewAction(form: FormData) {
   await requireStaff(FINANCE);
   await act(`${recordPath("review", form)}cancel/`, { note: str(form, "note") }, `/staff/review?kind=${readKind(form)}&`, "Cancelled.");

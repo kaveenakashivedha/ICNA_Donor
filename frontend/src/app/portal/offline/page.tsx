@@ -8,7 +8,7 @@ import { apiGet } from "~/lib/api";
 import { accessToken, requireDonor } from "~/lib/auth";
 import { param, qs, type SearchParams } from "~/lib/form";
 import type { DesignationOptions } from "~/lib/giving";
-import { OFFLINE_PAGE_SIZE, today, type OfflinePage, type OfflineRecord } from "~/lib/offline";
+import { DONOR_CAN_CHANGE, OFFLINE_PAGE_SIZE, today, type OfflinePage, type OfflineRecord } from "~/lib/offline";
 
 export const metadata: Metadata = { title: "Offline donations & pledges" };
 
@@ -17,7 +17,7 @@ function Records({ records }: { records: OfflineRecord[] }) {
     <div className="space-y-3">
       {records.map((r) => (
         <OfflineRecordCard key={r.id} record={r}>
-          {r.review_status === "pending" && (
+          {DONOR_CAN_CHANGE.includes(r.review_status) && (
             <>
               <Link href={`/portal/offline/${r.kind}/${r.id}`} className="btn-secondary btn-sm">Edit</Link>
               <details>

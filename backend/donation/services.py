@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import ExtractYear
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -42,6 +42,27 @@ def record_online_donation(event):
     return donation
 
 
+@transaction.atomic(using="donation")
+def record_payment_change(state):
+    """Bring a donation in line with its payment after a refund or dispute. Safe to repeat."""
+    # If the donation is not recorded yet this raises, and the event is tried again
+    donation = Donation.objects.select_for_update().get(payment_intent_id=state["payment_id"])
+    refunded = min(Decimal(state["refunded_cents"]) / 100, donation.amount)
+    if state["disputed"]:
+        status, tax_status = Donation.Status.DISPUTED, TaxStatus.PENDING
+    elif refunded == donation.amount:
+        status, tax_status = Donation.Status.REFUNDED, TaxStatus.NOT_ELIGIBLE
+    else:
+        status = Donation.Status.PARTIALLY_REFUNDED if refunded else Donation.Status.CONFIRMED
+        tax_status = TaxStatus.ELIGIBLE
+    if (donation.status, donation.refunded_amount) == (status, refunded):
+        return donation
+    donation.status, donation.tax_status, donation.refunded_amount = status, tax_status, refunded
+    donation.save()
+    DonationOutboxEvent.record("DonationChanged", {"donation_id": donation.id, "status": status}, donation.id)
+    return donation
+
+
 def cents(amount):
     return int((amount or 0) * 100)
 
@@ -58,6 +79,16 @@ def serialize_donation(donation):
         "donation_type": donation.donation_type,
         "project": donation.project,
     }
+
+
+def all_donations(search="", status="", channel=""):
+    """Every donation, for Finance."""
+    donations = Donation.objects.all()
+    for word in search.split():
+        donations = donations.filter(Q(donor_name__icontains=word) | Q(donor_email__icontains=word))
+    if status:
+        donations = donations.filter(status=status)
+    return donations.filter(channel=channel) if channel else donations
 
 
 def donor_donations(donor_id, year=None):

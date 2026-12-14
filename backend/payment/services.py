@@ -1,11 +1,11 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from payment.gateways import GatewayError, get_gateway
-from payment.gateways.base import DisputeUpdate, PaymentUpdate
-from payment.models import Gateway, PaymentDispute, PaymentIntent, PaymentOutboxEvent, WebhookEvent
+from payment.models import Gateway, PaymentDispute, PaymentIntent, PaymentOutboxEvent, PaymentRefund
 
 logger = logging.getLogger(__name__)
 Status = PaymentIntent.Status
@@ -67,21 +67,38 @@ def apply_payment_update(gateway, update):
     payment.confirmed_at = timezone.now()
     payment.save()
 
-    PaymentOutboxEvent.record(
-        "PaymentSucceeded",
-        {
-            "payment_id": payment.id,
-            "donor_id": payment.donor_id,
-            "donor_name": payment.donor_name,
-            "donor_email": payment.donor_email,
-            "amount_cents": payment.amount,
-            "currency": payment.currency,
-            "paid_at": payment.confirmed_at,
-            "designation": payment.metadata,
-        },
-        payment.id,
-    )
+    announce_payment(payment)
+
+
+def announce_payment(payment):
+    """Tell the Donation service that money arrived."""
+    announce("PaymentSucceeded", payment, {
+        "donor_id": payment.donor_id,
+        "donor_name": payment.donor_name,
+        "donor_email": payment.donor_email,
+        "amount_cents": payment.amount,
+        "currency": payment.currency,
+        "paid_at": payment.confirmed_at,
+        "designation": payment.metadata,
+    })
+
+
+def announce(event_type, payment, details=None):
+    PaymentOutboxEvent.record(event_type, {"payment_id": payment.id, **(details or {})}, payment.id)
     transaction.on_commit(_deliver_soon, using="payment", robust=True)
+
+
+def current_state(payment_id):
+    """
+    What the Donation service needs to know after a refund or dispute. Read when an
+    event is handled, so events arriving late or out of order cannot undo newer ones.
+    """
+    payment = PaymentIntent.objects.get(id=payment_id)
+    return {
+        "payment_id": payment.id,
+        "refunded_cents": payment.refunds.filter(status=PaymentRefund.Status.SUCCEEDED).aggregate(t=Sum("amount"))["t"] or 0,
+        "disputed": payment.disputes.filter(status__in=PaymentDispute.MONEY_HELD).exists(),
+    }
 
 
 def _deliver_soon():
@@ -91,6 +108,7 @@ def _deliver_soon():
     deliver_payment_events.delay()
 
 
+@transaction.atomic(using="payment")
 def apply_dispute_update(gateway, update):
     payment = PaymentIntent.objects.filter(
         gateway=gateway, provider_payment_id=update.provider_payment_id
@@ -98,6 +116,7 @@ def apply_dispute_update(gateway, update):
     if not payment:
         logger.warning("Dispute %s is for a payment DRP does not know", update.provider_dispute_id)
         return
+    before = PaymentDispute.objects.filter(provider_dispute_id=update.provider_dispute_id).first()
     PaymentDispute.objects.update_or_create(
         provider_dispute_id=update.provider_dispute_id,
         defaults={
@@ -108,25 +127,5 @@ def apply_dispute_update(gateway, update):
             "evidence_due_by": update.evidence_due_by,
         },
     )
-
-
-def process_webhook(gateway, message):
-    """Handle a verified gateway message once. Raises if it should be sent again."""
-    key = {"gateway": gateway, "event_id": message.event_id}
-    WebhookEvent.objects.get_or_create(**key, defaults={"event_type": message.event_type})
-    try:
-        with transaction.atomic(using="payment"):
-            event = WebhookEvent.objects.select_for_update().get(**key)
-            if event.status in (WebhookEvent.Status.PROCESSED, WebhookEvent.Status.IGNORED):
-                return
-            if isinstance(message.update, PaymentUpdate):
-                apply_payment_update(gateway, message.update)
-            elif isinstance(message.update, DisputeUpdate):
-                apply_dispute_update(gateway, message.update)
-            event.status = WebhookEvent.Status.PROCESSED if message.update else WebhookEvent.Status.IGNORED
-            event.processed_at = timezone.now()
-            event.last_error = ""
-            event.save()
-    except Exception as exc:
-        WebhookEvent.objects.filter(**key).update(status=WebhookEvent.Status.FAILED, last_error=str(exc)[:2000])
-        raise
+    if not before or before.status != update.status:
+        announce("DisputeUpdated", payment)

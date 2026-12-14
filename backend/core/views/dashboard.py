@@ -3,15 +3,16 @@ from rest_framework.views import APIView
 
 from core.permissions import IsDonor
 from donation.services import dashboard_giving
+from payment.recurring import recurring_summary
 
 
 class DashboardView(APIView):
     """
     GET /api/v1/dashboard/ — one response for the whole donor dashboard.
-    Recurring giving is added in phase 5, campaigns in phase 7 and events in phase 8.
+    Campaigns are added in phase 7 and events in phase 8.
     """
 
     permission_classes = [IsDonor]
 
     def get(self, request):
-        return Response(dashboard_giving(request.user.id))
+        return Response({**dashboard_giving(request.user.id), "recurring": recurring_summary(request.user.id)})

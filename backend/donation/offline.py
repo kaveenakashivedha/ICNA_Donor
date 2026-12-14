@@ -35,9 +35,13 @@ def _event(record, name):
     DonationOutboxEvent.record(f"{EVENT_PREFIX[type(record)]}{name}", payload, record.id)
 
 
-def _lock_pending(model, record_id):
+# A donor can still work on a record that Finance returned. Finance waits for it to come back.
+DONOR_CAN_CHANGE = (ReviewStatus.PENDING, ReviewStatus.RETURNED)
+
+
+def _lock(model, record_id, allowed=(ReviewStatus.PENDING,)):
     record = model.objects.select_for_update().get(id=record_id)
-    if record.review_status != ReviewStatus.PENDING:
+    if record.review_status not in allowed:
         raise ReviewConflict(f"This record is already {record.get_review_status_display().lower()}.")
     return record
 
@@ -77,16 +81,30 @@ def submit(model, donor, data, entered_by, approve_now=False):
 
 
 @transaction.atomic(using="donation")
-def update(model, record_id, data):
-    record = _lock_pending(model, record_id)
+def update(model, record_id, data, by_donor=False):
+    """Save changes. A returned record goes back to Finance when the donor saves it."""
+    record = _lock(model, record_id, DONOR_CAN_CHANGE if by_donor else (ReviewStatus.PENDING,))
     _assign(record, data)
+    if record.review_status == ReviewStatus.RETURNED:
+        record.review_status = ReviewStatus.PENDING
+        record.reviewed_by_id = record.reviewed_at = None
+        _event(record, "Submitted")
     record.save()
     return record
 
 
 @transaction.atomic(using="donation")
-def cancel(model, record_id, cancelled_by, note=""):
-    record = _lock_pending(model, record_id)
+def send_back(model, record_id, reviewer, note):
+    """Ask the donor to correct something. The note tells them what."""
+    record = _lock(model, record_id)
+    _review(record, ReviewStatus.RETURNED, reviewer, note)
+    _event(record, "Returned")
+    return record
+
+
+@transaction.atomic(using="donation")
+def cancel(model, record_id, cancelled_by, note="", by_donor=False):
+    record = _lock(model, record_id, DONOR_CAN_CHANGE if by_donor else (ReviewStatus.PENDING,))
     _review(record, ReviewStatus.CANCELLED, cancelled_by, note)
     _event(record, "Cancelled")
     return record
@@ -98,7 +116,7 @@ def approve(model, record_id, reviewer, version=None):
     Approve a record. An approved gift becomes a confirmed, tax-eligible donation.
     `version` is what the reviewer saw, so a later edit by the donor is never approved unseen.
     """
-    record = _lock_pending(model, record_id)
+    record = _lock(model, record_id)
     if record.donor_id == reviewer.id:
         raise OwnGivingReview()
     if version is not None and version != record_version(record):

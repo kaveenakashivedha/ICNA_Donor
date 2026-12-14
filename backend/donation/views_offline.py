@@ -141,7 +141,8 @@ class MyOfflineDetailView(DonorOfflineView):
 
     def put(self, request, kind, record_id):
         record = get_object_or_404(self.own(request), id=record_id)
-        return Response(offline.serialize_offline(offline.update(self.model, record.id, clean(self.model, request, record))))
+        record = offline.update(self.model, record.id, clean(self.model, request, record), by_donor=True)
+        return Response(offline.serialize_offline(record))
 
 
 class MyOfflineCancelView(DonorOfflineView):
@@ -149,7 +150,7 @@ class MyOfflineCancelView(DonorOfflineView):
 
     def post(self, request, kind, record_id):
         record = get_object_or_404(self.own(request), id=record_id)
-        return Response(offline.serialize_offline(offline.cancel(self.model, record.id, request.user)))
+        return Response(offline.serialize_offline(offline.cancel(self.model, record.id, request.user, by_donor=True)))
 
 
 # --- Finance ---
@@ -239,22 +240,38 @@ class ReviewApproveView(FinanceOfflineView):
         ))
 
 
-class CancelSerializer(serializers.Serializer):
+class NoteSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=500)
 
 
-class ReviewCancelView(FinanceOfflineView):
-    """POST /api/v1/donations/review/{kind}/{id}/cancel/ { "note": "why" } — the donor sees the note."""
+class ReviewNoteView(FinanceOfflineView):
+    """A decision that needs an explanation: { "note": "why" }. The donor sees the note."""
 
     def post(self, request, kind, record_id):
         get_object_or_404(self.model, id=record_id)
-        serializer = CancelSerializer(data=request.data)
+        serializer = NoteSerializer(data=request.data)
         if not serializer.is_valid():
-            raise ValidationError({"detail": "Give a reason for cancelling, up to 500 characters."})
+            raise ValidationError({"detail": "Give a reason, up to 500 characters."})
         note = serializer.validated_data["note"]
-        return Response(self.audited(
-            request, "cancelled", lambda: offline.cancel(self.model, record_id, request.user, note)
-        ))
+        return Response(self.audited(request, self.audit_name, lambda: self.decide(record_id, note)))
+
+
+class ReviewCancelView(ReviewNoteView):
+    """POST /api/v1/donations/review/{kind}/{id}/cancel/"""
+
+    audit_name = "cancelled"
+
+    def decide(self, record_id, note):
+        return offline.cancel(self.model, record_id, self.request.user, note)
+
+
+class ReviewReturnView(ReviewNoteView):
+    """POST /api/v1/donations/review/{kind}/{id}/return/ — ask the donor to correct the record."""
+
+    audit_name = "returned"
+
+    def decide(self, record_id, note):
+        return offline.send_back(self.model, record_id, self.request.user, note)
 
 
 class ProofView(APIView):

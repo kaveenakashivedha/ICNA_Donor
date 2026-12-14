@@ -188,6 +188,12 @@ export const STATUS_LABEL: Record<string, string> = {
   NO_SHOW: "No-show",
 };
 
+/** A badge from a list of labels, such as SCHEDULE_STATUS. */
+export function LabelBadge({ labels, value }: { labels: Record<string, { label: string; tone: Tone }>; value: string }) {
+  const known = labels[value];
+  return <Badge tone={known?.tone}>{known?.label ?? value.replace(/_/g, " ")}</Badge>;
+}
+
 export function StatusBadge({ status }: { status: string }) {
   return (
     <Badge tone={STATUS_TONE[status] ?? "gray"} icon={status === "SUCCEEDED" || status === "DELIVERED" ? "checkCircle" : undefined}>

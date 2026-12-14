@@ -1,8 +1,8 @@
-export function money(cents: number, opts: { cents?: boolean } = {}) {
+export function money(cents: number, opts: { cents?: boolean; currency?: string } = {}) {
   const showCents = opts.cents ?? cents % 100 !== 0;
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
-    currency: "CAD",
+    currency: (opts.currency ?? "CAD").toUpperCase(),
     minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: showCents ? 2 : 0,
   }).format(cents / 100);

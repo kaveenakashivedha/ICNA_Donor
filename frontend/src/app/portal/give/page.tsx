@@ -18,7 +18,7 @@ export default async function GivePage({ searchParams }: { searchParams: SearchP
       {param(sp, "cancelled") && (
         <div className="mx-auto max-w-2xl"><Flash error="The payment was cancelled. You have not been charged." /></div>
       )}
-      <GiveForm email={donor.email} options={options} defaultAmount={param(sp, "amount")} />
+      <GiveForm email={donor.email} options={options} defaultAmount={param(sp, "amount")} defaultFrequency={param(sp, "frequency")} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { approveAction, cancelReviewAction } from "~/actions/offline";
+import { approveAction, cancelReviewAction, returnReviewAction } from "~/actions/offline";
 import { OfflineRecordCard } from "~/components/offline-record";
 import { Empty, Flash, Icon, PageHeader, Pager } from "~/components/ui";
 import { apiGet } from "~/lib/api";
@@ -58,6 +58,15 @@ export default async function ReviewPage({ searchParams }: { searchParams: Searc
                       <button className="btn-primary btn-sm" disabled={own}>Approve</button>
                     </form>
                     <details>
+                      <summary className="btn-ghost btn-sm cursor-pointer list-none">Return</summary>
+                      <form action={returnReviewAction} className="mt-2 flex flex-wrap gap-2">
+                        <input type="hidden" name="kind" value={r.kind} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <input name="note" required maxLength={500} placeholder="What should the donor change?" aria-label="What should the donor change?" className="input w-72" />
+                        <button className="btn-secondary btn-sm">Return to donor</button>
+                      </form>
+                    </details>
+                    <details>
                       <summary className="btn-ghost btn-sm cursor-pointer list-none text-red-700">Cancel</summary>
                       <form action={cancelReviewAction} className="mt-2 flex flex-wrap gap-2">
                         <input type="hidden" name="kind" value={r.kind} />
@@ -76,7 +85,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Searc
       ) : (
         <div className="card">
           <Empty icon="checkCircle" title={status === "pending" ? "Nothing waiting for review" : "Nothing reviewed yet"}>
-            {status === "pending" ? "New records will show up here." : "Approved and cancelled records will show up here."}
+            {status === "pending" ? "New records will show up here." : "Approved, returned and cancelled records will show up here."}
           </Empty>
         </div>
       )}

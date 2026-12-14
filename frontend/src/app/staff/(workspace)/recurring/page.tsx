@@ -1,87 +1,55 @@
-// @ts-nocheck
-import { FINANCE, requireStaff } from "~/lib/auth";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Flash, Icon, PageHeader, Stat, StatusBadge } from "~/components/ui";
-import { FREQUENCY_UNIT, date, money } from "~/lib/format";
-import { param, type SearchParams } from "~/lib/form";
+import Link from "next/link";
+import { cancelScheduleAction } from "~/actions/finance";
+import { Empty, Flash, LabelBadge, PageHeader, Pager } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { FINANCE, accessToken, requireStaff } from "~/lib/auth";
+import { FREQUENCY, PAGE_SIZE, SCHEDULE_STATUS, type Page, type StaffSchedule } from "~/lib/finance";
+import { param, qs, type SearchParams } from "~/lib/form";
+import { date, money } from "~/lib/format";
+import { calendarDate } from "~/lib/offline";
 
-export const metadata: Metadata = { title: "Recurring plans" };
+export const metadata: Metadata = { title: "Recurring giving" };
+
+const TABS = ["active", "past_due", "paused", "cancelled"];
 
 export default async function StaffRecurringPage({ searchParams }: { searchParams: SearchParams }) {
-  const staff = await requireStaff(FINANCE);
+  await requireStaff(FINANCE);
   const sp = await searchParams;
-  const status = (param(sp, "status") ?? "ACTIVE") as PlanStatus | "ALL";
-  const scope = orgScope(staff);
-  const [plans, due, counts, failedThisMonth] = await Promise.all([
-    db.recurringPlan.findMany({
-      where: { ...scope, ...(status !== "ALL" ? { status } : {}) },
-      orderBy: { nextChargeAt: "asc" },
-      take: 200,
-      include: { donor: true, organization: true, card: true, designation: true },
-    }),
-    db.recurringPlan.count({ where: { ...scope, status: "ACTIVE", nextChargeAt: { lte: new Date() } } }),
-    db.recurringPlan.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
-    db.donation.count({ where: { ...scope, source: "RECURRING", status: "FAILED", receivedAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) } } }),
-  ]);
-  const count = (s: PlanStatus) => counts.find((c) => c.status === s)?._count._all ?? 0;
-  const tabs: [PlanStatus | "ALL", string][] = [["ACTIVE", "Active"], ["PAUSED", "Paused"], ["CANCELLED", "Cancelled"], ["ALL", "All"]];
+  const status = TABS.includes(param(sp, "status") ?? "") ? param(sp, "status")! : "active";
+  const page = Math.max(1, Math.floor(Number(param(sp, "page"))) || 1);
+  const plans = await apiGet<Page<StaffSchedule> & { counts: Record<string, number> }>(`/api/v1/payments/recurring/${qs({ status, page })}`, await accessToken());
 
   return (
     <>
-      <PageHeader
-        title="Recurring plans"
-        description="Monthly, quarterly and yearly gifts. The scheduler charges plans when they fall due; you can also run it now."
-        actions={
-          <form action={chargeDuePlansAction}>
-            <button className="btn-primary" disabled={!due}><Icon name="refresh" size={15} /> Charge {due} due plan{due === 1 ? "" : "s"}</button>
-          </form>
-        }
-      />
+      <PageHeader title="Recurring giving" description="Stripe charges these gifts on schedule and retries failed payments. Donors manage their own gifts." />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Stat label="Active plans" icon="repeat" value={count("ACTIVE")} sub={`${count("PAUSED")} paused`} />
-        <Stat label="Due now" icon="clock" value={due} sub="Waiting for the next scheduler run" tone={due ? "amber" : "white"} />
-        <Stat label="Failed this month" icon="alert" value={failedThisMonth} sub="Donors are notified to update their card" />
-      </div>
-      <nav className="mb-3 flex gap-1" aria-label="Plan status">
-        {tabs.map(([s, label]) => (
-          <Link key={s} href={`/staff/recurring?status=${s}`} aria-current={status === s ? "page" : undefined} className={`btn btn-sm ${status === s ? "bg-brand-700 text-white" : "btn-secondary"}`}>{label}</Link>
+      <nav aria-label="Status" className="mb-4 flex flex-wrap gap-2">
+        {TABS.map((t) => (
+          <Link key={t} href={`/staff/recurring${qs({ status: t })}`} aria-current={t === status ? "page" : undefined} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${t === status ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-mist"}`}>
+            {SCHEDULE_STATUS[t]?.label} ({plans.counts[t]})
+          </Link>
         ))}
       </nav>
-      <div className="table-wrap">
-        {plans.length ? (
+      <section className="table-wrap">
+        {plans.results.length ? (
           <div className="table-scroll">
             <table className="table">
-              <thead>
-                <tr>
-                  <th>Donor</th>
-                  <th>Organization</th>
-                  <th className="text-right">Amount</th>
-                  <th>Card</th>
-                  <th>Next charge</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
+              <thead><tr><th>Donor</th><th>Gift</th><th className="text-right">Amount</th><th>Next payment</th><th>Status</th><th /></tr></thead>
               <tbody>
-                {plans.map((p) => (
+                {plans.results.map((p) => (
                   <tr key={p.id}>
-                    <td>
-                      <Link href={`/staff/donors/${p.donorId}`} className="font-medium hover:text-brand-700">{p.donor.firstName} {p.donor.lastName}</Link>
-                      <p className="text-[12px] text-ink-muted">since {date(p.startedAt)}</p>
-                    </td>
-                    <td>{p.organization.name}<p className="text-[12px] text-ink-muted">{p.designation.name}</p></td>
-                    <td className="num whitespace-nowrap text-right font-medium">{money(p.amountCents)} <span className="text-ink-muted">{FREQUENCY_UNIT[p.frequency]}</span></td>
-                    <td className="num whitespace-nowrap text-ink-soft">{p.card ? `${p.card.brand} ${p.card.last4}` : <span className="text-red-700">Missing</span>}</td>
-                    <td className="whitespace-nowrap">{p.status === "ACTIVE" ? date(p.nextChargeAt) : "—"}</td>
-                    <td><StatusBadge status={p.status} /></td>
+                    <td><p className="font-medium">{p.donor_name || p.donor_email}</p><p className="text-[12px] text-ink-muted">{p.donor_email} · since {date(p.created_at)}</p></td>
+                    <td>{[p.donate_to, p.donation_type, p.project].filter(Boolean).join(" · ") || "General giving"}</td>
+                    <td className="num whitespace-nowrap text-right font-medium">{money(p.amount_cents)} <span className="font-normal text-ink-muted">{FREQUENCY[p.frequency]?.unit}</span><span className="block text-[12px] font-normal text-ink-muted">{money(p.given_cents)} so far</span></td>
+                    <td className="whitespace-nowrap">{calendarDate(p.next_payment_date)}</td>
+                    <td><LabelBadge labels={SCHEDULE_STATUS} value={p.status} /></td>
                     <td className="text-right">
-                      {p.status !== "CANCELLED" && (
-                        <form action={staffCancelPlanAction}>
-                          <input type="hidden" name="planId" value={p.id} />
-                          <button className="btn-ghost btn-sm">Cancel</button>
-                        </form>
+                      {p.status !== "cancelled" && (
+                        <details>
+                          <summary className="btn-ghost btn-sm cursor-pointer list-none text-red-700">Cancel</summary>
+                          <form action={cancelScheduleAction} className="mt-2"><input type="hidden" name="id" value={p.id} /><button className="btn-danger btn-sm">Yes, stop this gift</button></form>
+                        </details>
                       )}
                     </td>
                   </tr>
@@ -89,10 +57,9 @@ export default async function StaffRecurringPage({ searchParams }: { searchParam
               </tbody>
             </table>
           </div>
-        ) : (
-          <Empty icon="repeat" title="No plans in this view" />
-        )}
-      </div>
+        ) : <Empty icon="repeat" title="No recurring gifts here" />}
+      </section>
+      <Pager page={page} pages={Math.ceil(plans.count / PAGE_SIZE)} hrefFor={(p) => `/staff/recurring${qs({ status, page: p })}`} />
     </>
   );
 }
