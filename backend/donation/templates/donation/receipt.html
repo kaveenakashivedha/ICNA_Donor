@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tax receipt {{ receipt.receipt_number }}</title>
+<style>
+  @page { size: Letter; margin: 2cm; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.5; color: #1c2b24; }
+  .sample { position: fixed; top: 8cm; left: 0; right: 0; text-align: center; transform: rotate(-30deg);
+            font-size: 80pt; font-weight: bold; color: rgba(190, 40, 40, 0.13); }
+  .notice { border: 1pt solid #be2828; color: #be2828; padding: 6pt 10pt; margin-bottom: 14pt; font-weight: bold; }
+  h1 { font-size: 15pt; margin: 18pt 0 10pt; color: #137a43; }
+  .charity { border-bottom: 2pt solid #137a43; padding-bottom: 10pt; }
+  .charity b { font-size: 13pt; }
+  .lines { white-space: pre-line; }
+  table { width: 100%; border-collapse: collapse; }
+  td { border-bottom: 0.5pt solid #d9e0dc; padding: 7pt 4pt; vertical-align: top; }
+  td:first-child { width: 38%; color: #5a6b63; }
+  .amount { font-size: 14pt; font-weight: bold; }
+  .sign { margin-top: 48pt; width: 60%; border-top: 0.75pt solid #1c2b24; padding-top: 4pt; }
+  .foot { margin-top: 28pt; font-size: 8.5pt; color: #5a6b63; }
+</style>
+</head>
+<body>
+{% if receipt.is_sample %}<div class="sample">SAMPLE</div>
+<div class="notice">Sample only. Not valid for income tax purposes.</div>{% endif %}
+<div class="charity">
+  <b>{{ issuer.legal_name }}</b>
+  <div class="lines">{{ issuer.address }}</div>
+  <div>Charity registration number: {{ issuer.registration_number }}</div>
+</div>
+<h1>Official receipt for income tax purposes</h1>
+<table>
+  <tr><td>Receipt number</td><td><b>{{ receipt.receipt_number }}</b></td></tr>
+  {% if receipt.replaces %}<tr><td>Replaces</td><td>This receipt cancels and replaces receipt {{ receipt.replaces.receipt_number }}.</td></tr>{% endif %}
+  <tr><td>Donor</td><td>{{ receipt.donor_name }}<div class="lines">{{ receipt.donor_address }}</div></td></tr>
+  <tr><td>Date gift received</td><td>{{ received_on|date:"F j, Y" }}</td></tr>
+  {% if receipt.property_description %}<tr><td>Gift in kind</td><td class="lines">{{ receipt.property_description }}</td></tr>{% endif %}
+  <tr><td>{% if receipt.property_description %}Fair market value, eligible{% else %}Eligible amount of gift{% endif %}<br>for tax purposes</td><td class="amount">${{ receipt.amount|floatformat:"2g" }} {{ receipt.currency }}</td></tr>
+  <tr><td>Date receipt issued</td><td>{{ issued_on|date:"F j, Y" }}</td></tr>
+  <tr><td>Place issued</td><td>{{ issuer.place_of_issue }}</td></tr>
+</table>
+<div class="sign">{{ issuer.signatory_name }}{% if issuer.signatory_title %}<br>{{ issuer.signatory_title }}{% endif %}<br>Authorized signature</div>
+<div class="foot">Canada Revenue Agency: canada.ca/charities-giving</div>
+</body>
+</html>

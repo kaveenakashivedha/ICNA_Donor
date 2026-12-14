@@ -89,6 +89,7 @@ services:
       PAYMENT_DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
       PROOF_STORAGE_DIR: /data/proofs
+      RECEIPT_STORAGE_DIR: /data/receipts
     ports:
       - "8000:8000"
     depends_on:
@@ -103,6 +104,7 @@ services:
     volumes:
       - ./backend:/app
       - proofs:/data/proofs
+      - receipts:/data/receipts
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
       interval: 10s
@@ -128,12 +130,14 @@ services:
       PAYMENT_DB_HOST: db-payment
       PAYMENT_DB_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
+      RECEIPT_STORAGE_DIR: /data/receipts
     depends_on:
       # The API applies migrations, so wait until it is ready
       api:
         condition: service_healthy
     volumes:
       - ./backend:/app
+      - receipts:/data/receipts
 
   # ── Celery Beat (scheduled tasks) ─────────────────────────────────────────
   beat:
@@ -189,3 +193,5 @@ volumes:
   pgdata-payment:
   # Proof files for offline gifts
   proofs:
+  # Tax receipt PDFs, until SharePoint is connected
+  receipts:

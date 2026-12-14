@@ -152,10 +152,17 @@ SHAREPOINT_CLIENT_ID = config("SHAREPOINT_CLIENT_ID", default="")
 SHAREPOINT_CLIENT_SECRET = config("SHAREPOINT_CLIENT_SECRET", default="")
 SHAREPOINT_SITE_URL = config("SHAREPOINT_SITE_URL", default="")
 SHAREPOINT_RECEIPT_LIBRARY = config("SHAREPOINT_RECEIPT_LIBRARY", default="Tax Receipts")
+SHAREPOINT_PROOF_LIBRARY = config("SHAREPOINT_PROOF_LIBRARY", default="Offline Giving Proof")
+
+# --- Tax receipts ---
+# Until this is on, every receipt is marked as a sample. Turn it on only when ICNA Finance
+# has approved the template, the issuer details and the numbering.
+RECEIPTS_LIVE = config("RECEIPTS_LIVE", default=False, cast=bool)
 
 # --- Azure Communication Services ---
 ACS_CONNECTION_STRING = config("ACS_CONNECTION_STRING", default="")
 ACS_SENDER_ADDRESS = config("ACS_SENDER_ADDRESS", default="")
+EMAIL_BRAND = config("EMAIL_BRAND", default="ICNA Donor Portal")  # Shown at the top of every email
 
 # --- Celery ---
 CELERY_BROKER_URL = config("REDIS_URL", default="redis://localhost:6379/0")
@@ -170,6 +177,9 @@ CELERY_BEAT_SCHEDULE = {
     "check-pending-payments": {"task": "tasks.payment_tasks.check_pending_payments", "schedule": 600.0},
     "check-pending-refunds": {"task": "tasks.payment_tasks.check_pending_refunds", "schedule": 600.0},
     "check-recurring-giving": {"task": "tasks.payment_tasks.check_recurring_giving", "schedule": 3600.0},
+    "deliver-donation-events": {"task": "tasks.donation_tasks.deliver_donation_events", "schedule": 60.0},
+    "finish-receipts": {"task": "tasks.donation_tasks.finish_receipts", "schedule": 600.0},
+    "send-waiting-emails": {"task": "tasks.communication_tasks.send_waiting_emails", "schedule": 60.0},
     "compare-with-gateway": {"task": "tasks.payment_tasks.compare_with_gateway", "schedule": 6 * 3600.0},
 }
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
@@ -186,14 +196,22 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # --- Files ---
+# Private: only the API hands these out, after checking who asks.
+LOCAL_FILES = {
+    name: {"BACKEND": "django.core.files.storage.FileSystemStorage", "OPTIONS": {"location": location}}
+    for name, location in {
+        "proofs": config("PROOF_STORAGE_DIR", default=str(BASE_DIR / "private")),
+        "receipts": config("RECEIPT_STORAGE_DIR", default=str(BASE_DIR / "private")),
+    }.items()
+}
+SHAREPOINT_FILES = {
+    name: {"BACKEND": "drp.sharepoint.SharePointStorage", "OPTIONS": {"library": library}}
+    for name, library in {"proofs": SHAREPOINT_PROOF_LIBRARY, "receipts": SHAREPOINT_RECEIPT_LIBRARY}.items()
+}
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
-    # Proof of offline gifts. Private: only the API hands these out, after checking who asks.
-    "proofs": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
-        "OPTIONS": {"location": config("PROOF_STORAGE_DIR", default=str(BASE_DIR / "private"))},
-    },
+    **(SHAREPOINT_FILES if SHAREPOINT_CLIENT_SECRET else LOCAL_FILES),
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

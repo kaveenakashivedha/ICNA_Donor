@@ -1,10 +1,11 @@
 from django.db.models import Q
-from rest_framework.views import APIView
+from rest_framework import serializers
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework.views import APIView
 
-from core.models import DRPRole, PortalUser
+from core.models import DRPRole, NotificationPreference, PortalUser
 from core.permissions import IsFinanceAdmin
+from core.services import PREFERENCES, preferences
 
 
 def active_donors():
@@ -45,25 +46,50 @@ class DonorSearchView(APIView):
         return Response({"results": results})
 
 
+ADDRESS_FIELDS = ("street", "city", "province", "postal_code", "country")
+
+
+class ProfileSerializer(serializers.ModelSerializer):
+    """The name and address printed on tax receipts."""
+
+    class Meta:
+        model = PortalUser
+        fields = ("first_name", "last_name", *ADDRESS_FIELDS)
+        extra_kwargs = {name: {"allow_blank": False} for name in ("first_name", "last_name", *ADDRESS_FIELDS)}
+
+
+def serialize_profile(user):
+    return {**serialize_user(user), **{name: getattr(user, name) for name in ADDRESS_FIELDS}}
+
+
 class DonorProfileView(APIView):
-    """GET/PATCH /api/v1/donor/profile/"""
+    """GET, PATCH /api/v1/donor/profile/"""
 
     def get(self, request):
-        return Response(serialize_user(request.user))
+        return Response(serialize_profile(request.user))
 
     def patch(self, request):
-        # TODO: update first_name, last_name, consent preferences
-        return Response({"detail": "TODO"}, status=status.HTTP_501_NOT_IMPLEMENTED)
+        serializer = ProfileSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serialize_profile(request.user))
+
+
+class PreferencesSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NotificationPreference
+        fields = PREFERENCES
 
 
 class NotificationPreferencesView(APIView):
-    """GET/PATCH /api/v1/donor/notification-preferences/"""
+    """GET, PATCH /api/v1/donor/notification-preferences/"""
 
     def get(self, request):
-        # TODO: return notification preferences
-        return Response({"detail": "TODO"}, status=status.HTTP_501_NOT_IMPLEMENTED)
+        return Response(preferences(request.user))
 
     def patch(self, request):
-        # TODO: update preferences
-        return Response({"detail": "TODO"}, status=status.HTTP_501_NOT_IMPLEMENTED)
-
+        own, _ = NotificationPreference.objects.get_or_create(user=request.user)
+        serializer = PreferencesSerializer(own, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(preferences(request.user))

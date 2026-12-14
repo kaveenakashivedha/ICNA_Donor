@@ -30,9 +30,6 @@ azure-communication-email==1.0.0
 # PDF generation - tax receipts
 WeasyPrint==63.1
 
-# SharePoint / MS Graph
-Office365-REST-Python-Client==2.5.13
-
 # Environment variables
 python-decouple==3.8
 

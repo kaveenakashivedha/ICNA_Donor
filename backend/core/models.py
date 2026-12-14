@@ -33,6 +33,13 @@ class PortalUser(AbstractBaseUser, PermissionsMixin):
     first_name = models.CharField(max_length=150, blank=True)
     last_name = models.CharField(max_length=150, blank=True)
 
+    # Mailing address. An official tax receipt must show it.
+    street = models.CharField(max_length=255, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    province = models.CharField(max_length=100, blank=True)
+    postal_code = models.CharField(max_length=20, blank=True)
+    country = models.CharField(max_length=100, default="Canada")
+
     # Entra External ID subject claim
     entra_object_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
 
@@ -56,6 +63,14 @@ class PortalUser(AbstractBaseUser, PermissionsMixin):
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+    @property
+    def mailing_address(self):
+        """The address as it is printed, or nothing if a part is missing."""
+        if not (self.street and self.city and self.province and self.postal_code):
+            return ""
+        lines = [self.street, f"{self.city}, {self.province}  {self.postal_code}"]
+        return "\n".join(lines if self.country in ("", "Canada") else [*lines, self.country])
 
     def get_roles(self):
         return list(self.roles.values_list("role", flat=True))

@@ -5,13 +5,14 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.audit import record_audit
+from core.exceptions import Conflict
 from core.models import DRPRole
 from core.permissions import IsDonor, IsFinanceAdmin
 from core.views.donor import find_donor
@@ -22,10 +23,6 @@ from donation.options import DESIGNATION_OPTIONS
 MAX_PROOF_BYTES = 10 * 1024 * 1024
 # The first bytes of each allowed type. A file's name and stated type prove nothing.
 PROOF_TYPES = {b"%PDF-": ".pdf", b"\xff\xd8\xff": ".jpg", b"\x89PNG\r\n\x1a\n": ".png"}
-
-
-class Conflict(APIException):
-    status_code = status.HTTP_409_CONFLICT
 
 
 class OfflineSerializer(serializers.Serializer):

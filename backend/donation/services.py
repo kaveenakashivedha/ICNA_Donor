@@ -37,7 +37,7 @@ def record_online_donation(event):
         },
     )
     if created:
-        # Salesforce sync (phase 7) and the confirmation email (phase 6) will use this
+        # The thank-you email uses this, and the Salesforce sync (phase 7) will too
         DonationOutboxEvent.record("DonationConfirmed", {"donation_id": donation.id}, donation.id)
     return donation
 
@@ -57,9 +57,14 @@ def record_payment_change(state):
         tax_status = TaxStatus.ELIGIBLE
     if (donation.status, donation.refunded_amount) == (status, refunded):
         return donation
+    refunded_now = refunded - donation.refunded_amount
     donation.status, donation.tax_status, donation.refunded_amount = status, tax_status, refunded
     donation.save()
-    DonationOutboxEvent.record("DonationChanged", {"donation_id": donation.id, "status": status}, donation.id)
+    DonationOutboxEvent.record(
+        "DonationChanged",
+        {"donation_id": donation.id, "status": status, "refunded_now_cents": cents(refunded_now)},
+        donation.id,
+    )
     return donation
 
 

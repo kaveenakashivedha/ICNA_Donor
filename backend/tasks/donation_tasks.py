@@ -19,17 +19,31 @@ def sync_donation_to_salesforce(self, donation_id: str):
         raise self.retry(exc=exc)
 
 
-@shared_task(bind=True, max_retries=3)
-def generate_tax_receipt(self, donation_id: str):
-    """
-    Generate PDF receipt → upload to SharePoint → upsert Tax_Receipt__c → notify donor.
-    """
-    try:
-        from donation.receipts import issue_receipt
-        issue_receipt(donation_id=donation_id)
-    except Exception as exc:
-        logger.error("Receipt generation failed for donation=%s: %s", donation_id, exc)
-        raise self.retry(exc=exc)
+@shared_task
+def deliver_donation_events():
+    """Write the emails for what happened to donations and receipts."""
+    from donation.models import DonationOutboxEvent
+    from donation.notices import HANDLERS
+    from drp.outbox import deliver_events
+
+    while deliver_events(DonationOutboxEvent, HANDLERS) == 100:
+        pass  # A yearly run can leave thousands
+
+
+@shared_task
+def run_receipt_batch(batch_id):
+    from donation.models import ReceiptBatch
+    from donation.receipts import run_batch
+
+    run_batch(ReceiptBatch.objects.get(id=batch_id))
+
+
+@shared_task
+def finish_receipts():
+    """Complete receipts whose PDF could not be stored, and yearly runs that stopped."""
+    from donation.receipts import finish_waiting
+
+    finish_waiting()
 
 
 @shared_task(bind=True, max_retries=5, default_retry_delay=300)

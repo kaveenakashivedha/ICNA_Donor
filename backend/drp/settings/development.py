@@ -22,5 +22,7 @@ LOGGING = {
     "loggers": {
         "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
         "stripe": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "fontTools": {"handlers": ["console"], "level": "WARNING", "propagate": False},  # Very chatty when making PDFs
+        "weasyprint": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }

@@ -246,7 +246,7 @@ class OfflineGiving(OfflineSubmission):
     reference_number = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
 
-    # Proof of gift. It moves to SharePoint when ICNA gives access (phase 6).
+    # Proof of gift, in SharePoint when that is connected
     proof_file = models.FileField(storage=proof_storage, upload_to="offline-proofs/%Y/%m/", max_length=255, blank=True)
     sharepoint_document_url = models.URLField(max_length=1000, blank=True)
     proof_file_name = models.CharField(max_length=255, blank=True)  # The name the donor gave it
@@ -286,7 +286,14 @@ class ReceiptIssuer(models.Model):
     address = models.TextField()
     signatory_name = models.CharField(max_length=255, blank=True)
     signatory_title = models.CharField(max_length=255, blank=True)
-    receipt_prefix = models.CharField(max_length=20, blank=True)
+    place_of_issue = models.CharField(max_length=255, blank=True)  # City and province, printed on the receipt
+    receipt_prefix = models.CharField(
+        max_length=10,
+        blank=True,
+        validators=[RegexValidator(r"^[A-Z0-9]{2,10}$", "Use 2 to 10 capital letters or digits.")],
+    )
+    # The "Donate to" choices this charity issues receipts for. Empty means every choice no other issuer has.
+    covers = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -300,11 +307,18 @@ class ReceiptIssuer(models.Model):
         return f"{self.legal_name} ({self.registration_number})"
 
 
+class ReceiptSequence(models.Model):
+    """The last receipt number used in a series, such as ICNA-2026. Numbers are never used again."""
+
+    series = models.CharField(max_length=40, unique=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = "donation"
+
+
 class ReceiptBatch(models.Model):
-    """
-    Annual batch run that groups receipts by tax year for bulk generation.
-    Triggered by Finance Admin via the portal.
-    """
+    """Creates every missing receipt for a tax year. Started by Finance."""
 
     class BatchStatus(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -317,21 +331,30 @@ class ReceiptBatch(models.Model):
     initiated_by_id = models.UUIDField()
 
     status = models.CharField(max_length=20, choices=BatchStatus.choices, default=BatchStatus.PENDING)
-    total_receipts = models.PositiveIntegerField(default=0)
+    total_receipts = models.PositiveIntegerField(default=0)  # Gifts without a receipt when it started
     generated_count = models.PositiveIntegerField(default=0)
-    failed_count = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)  # Gifts that still have no receipt
     error_log = models.TextField(blank=True)
 
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)  # Shows whether a running batch is still moving
 
     class Meta:
         app_label = "donation"
-        ordering = ["-tax_year", "-created_at"]
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["status"], condition=Q(status="running"), name="receipt_batch_one_running"),
+        ]
 
     def __str__(self):
         return f"ReceiptBatch {self.tax_year} — {self.status}"
+
+
+def receipt_storage():
+    """Private storage, never served by address. Configured as "receipts" in STORAGES."""
+    return storages["receipts"]
 
 
 class TaxReceipt(DonorReference):
@@ -366,7 +389,14 @@ class TaxReceipt(DonorReference):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="CAD")
 
+    # Made before ICNA approved the template, so not valid for tax purposes
+    is_sample = models.BooleanField(default=False)
+    property_description = models.TextField(blank=True)  # What was given, for gifts in kind
+    issued_by_id = models.UUIDField(null=True, blank=True)
+    voided_by_id = models.UUIDField(null=True, blank=True)
+
     # PDF storage
+    pdf_file = models.FileField(storage=receipt_storage, upload_to="tax-receipts/%Y/", max_length=255, blank=True)
     sharepoint_url = models.URLField(max_length=1000, blank=True)
     pdf_generated_at = models.DateTimeField(null=True, blank=True)
 
@@ -404,6 +434,8 @@ class TaxReceipt(DonorReference):
 
 class DonationOutboxEvent(AbstractOutboxEvent):
     """Events committed together with donation data, e.g. DonationConfirmed."""
+
+    delivery_task = "tasks.donation_tasks.deliver_donation_events"
 
     class Meta(AbstractOutboxEvent.Meta):
         app_label = "donation"

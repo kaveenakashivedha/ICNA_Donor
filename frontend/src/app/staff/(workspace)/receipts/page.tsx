@@ -1,102 +1,140 @@
-// @ts-nocheck
-import { FINANCE, requireStaff } from "~/lib/auth";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Flash, PageHeader, Stat, StatusBadge } from "~/components/ui";
-import { date, money } from "~/lib/format";
-import { param, type SearchParams } from "~/lib/form";
+import Link from "next/link";
+import { batchAction } from "~/actions/receipts";
+import { KeepForm } from "~/components/keep-form";
+import { RefreshWhileWaiting } from "~/components/refresh-while-waiting";
+import { Badge, Empty, Flash, LabelBadge, PageHeader, Pager } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { FINANCE, accessToken, requireStaff } from "~/lib/auth";
+import { PAGE_SIZE, type Page } from "~/lib/finance";
+import { param, qs, type SearchParams } from "~/lib/form";
+import { date, dateTime, money, plural } from "~/lib/format";
+import { RECEIPT_STATUS, type Batch, type StaffReceipt, type WaitingGift } from "~/lib/receipts";
 
-export const metadata: Metadata = { title: "Receipts & statements" };
+export const metadata: Metadata = { title: "Tax receipts" };
+
+type Ledger = Page<StaffReceipt> & { correct_count: number; live: boolean; issuers: number };
 
 export default async function StaffReceiptsPage({ searchParams }: { searchParams: SearchParams }) {
-  const staff = await requireStaff(FINANCE);
+  await requireStaff(FINANCE);
   const sp = await searchParams;
-  const scope = orgScope(staff);
-  const year = new Date().getFullYear();
-  const [receipts, statements, issued, voided, missing, orgs] = await Promise.all([
-    db.taxReceipt.findMany({ where: scope, orderBy: { issuedAt: "desc" }, take: 25, include: { donor: true, organization: true, donation: true } }),
-    db.annualStatement.groupBy({ by: ["year", "organizationId"], where: scope, _count: { _all: true }, _sum: { totalCents: true }, orderBy: [{ year: "desc" }] }),
-    db.taxReceipt.count({ where: { ...scope, status: "ISSUED", issuedAt: { gte: new Date(year, 0, 1) } } }),
-    db.taxReceipt.count({ where: { ...scope, status: "VOIDED" } }),
-    db.donation.count({ where: { ...scope, status: "SUCCEEDED", receipt: null, designation: { taxDeductible: true } } }),
-    db.organization.findMany({ where: staff.organizationId ? { id: staff.organizationId } : {}, orderBy: { name: "asc" } }),
+  const thisYear = Number(new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto", year: "numeric" }));
+  const years = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
+  const year = years.find((y) => y === Number(param(sp, "year"))) ?? thisYear;
+  const view = (["correct", "all"] as const).find((v) => v === param(sp, "view")) ?? "waiting";
+  const q = param(sp, "q") ?? "";
+  const page = Math.max(1, Math.floor(Number(param(sp, "page"))) || 1);
+  const token = await accessToken();
+  const [waiting, ledger, batches] = await Promise.all([
+    apiGet<Page<WaitingGift>>(`/api/v1/receipts/waiting/${qs({ year, page: view === "waiting" ? page : 1 })}`, token),
+    apiGet<Ledger>(`/api/v1/receipts/ledger/${qs({ q: view === "all" ? q : "", status: view === "correct" ? "correct" : "", page: view === "waiting" ? 1 : page })}`, token),
+    apiGet<{ results: Batch[] }>("/api/v1/receipts/batches/", token),
   ]);
-  const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+  const running = batches.results.some((b) => b.status === "running");
+  const tabs = [
+    { view: "waiting", label: `Gifts without a receipt (${waiting.count})` },
+    { view: "correct", label: `Receipts to correct (${ledger.correct_count})` },
+    { view: "all", label: "All receipts" },
+  ];
+  const href = (next: Record<string, string | number>) => `/staff/receipts${qs({ view, year, q, ...next })}`;
+  const count = view === "waiting" ? waiting.count : ledger.count;
 
   return (
     <>
-      <PageHeader title="Receipts & statements" description="Gift receipts are issued automatically when a tax-deductible gift completes. Statements summarize a donor's year per organization." />
+      {running && <RefreshWhileWaiting />}
+      <PageHeader
+        title="Tax receipts"
+        description="Issue receipts for approved, eligible giving. Reconcile payments first."
+        actions={<Link href="/staff/receipts/issuers" className="btn-secondary">Receipt issuers</Link>}
+      />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />
-      <div className="grid gap-4 md:grid-cols-3">
-        <Stat label={`Receipts issued in ${year}`} icon="file" value={issued.toLocaleString("en-US")} />
-        <Stat label="Voided receipts" icon="x" value={voided} sub="After refunds or corrections" />
-        <Stat label="Missing receipts" icon="alert" value={missing} tone={missing ? "amber" : "green"} sub="Completed deductible gifts without one" href={missing ? "/staff/donations?status=SUCCEEDED" : undefined} linkLabel="Find them" />
-      </div>
+      {!ledger.live && <p className="mb-5 rounded-lg border border-sun-100 bg-sun-50 px-4 py-3 text-[13px] text-sun-700"><b>Sample mode.</b> Every receipt is marked as a sample and is not valid for taxes, until ICNA approves the template.</p>}
+      {!ledger.issuers && <p className="mb-5 rounded-lg border border-sun-100 bg-sun-50 px-4 py-3 text-[13px] text-sun-700">No charity is set up to issue receipts yet. <Link href="/staff/receipts/issuers" className="font-semibold underline">Add a receipt issuer</Link></p>}
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1.4fr]">
-        <section className="card card-pad">
-          <h2 className="text-[15px] font-semibold">Issue yearly statements</h2>
-          <p className="mt-1 text-[13px] text-ink-muted">Creates or refreshes one statement per donor per organization and notifies each donor. Safe to run more than once.</p>
-          <form action={generateStatementsAction} className="mt-4 flex flex-wrap items-end gap-3">
-            <div>
-              <label htmlFor="year" className="label">Year</label>
-              <select id="year" name="year" defaultValue={year - 1} className="input w-28">
-                {[year, year - 1, year - 2].map((y) => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </div>
-            {!staff.organizationId && (
-              <div>
-                <label htmlFor="organizationId" className="label">Organization</label>
-                <select id="organizationId" name="organizationId" className="input w-56">
-                  <option value="">All organizations</option>
-                  {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </div>
-            )}
-            <button className="btn-primary">Generate statements</button>
-          </form>
-          {statements.length > 0 && (
-            <table className="table mt-6">
-              <thead>
-                <tr><th>Year</th><th>Organization</th><th className="text-right">Statements</th><th className="text-right">Total</th></tr>
-              </thead>
-              <tbody>
-                {statements.map((s) => (
-                  <tr key={`${s.year}-${s.organizationId}`}>
-                    <td>{s.year}</td>
-                    <td>{orgName.get(s.organizationId) ?? "—"}</td>
-                    <td className="num text-right">{s._count._all}</td>
-                    <td className="num text-right">{money(s._sum.totalCents ?? 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <nav aria-label="Receipts" className="mb-4 flex flex-wrap gap-2">
+        {tabs.map((t) => <Link key={t.view} href={`/staff/receipts${qs({ view: t.view, year })}`} aria-current={t.view === view ? "page" : undefined} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${t.view === view ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-mist"}`}>{t.label}</Link>)}
+      </nav>
+
+      {view === "waiting" && (
+        <section className="card mb-4 flex flex-wrap items-end justify-between gap-4 p-4">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Tax year">
+            {years.map((y) => <Link key={y} href={`/staff/receipts${qs({ year: y })}`} aria-current={y === year ? "page" : undefined} className={`${y === year ? "btn-primary" : "btn-secondary"} btn-sm`}>{y}</Link>)}
+          </div>
+          {running ? <p className="text-[13px] text-ink-muted">Creating receipts. You can leave this page.</p> : waiting.count > 0 && (
+            <KeepForm key={year} action={batchAction} button={`Create all ${year} receipts`}>
+              <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" required className="accent-brand-700" /> {year} payments are reconciled. Each donor gets one email.</label>
+              <input type="hidden" name="year" value={year} />
+            </KeepForm>
           )}
         </section>
+      )}
+      {view === "all" && (
+        <form className="mb-4 flex gap-2">
+          <input type="hidden" name="view" value="all" />
+          <input name="q" defaultValue={q} placeholder="Receipt number, donor name or email" aria-label="Search receipts" className="input max-w-sm" />
+          <button className="btn-secondary">Search</button>
+        </form>
+      )}
 
-        <section className="table-wrap">
-          <h2 className="px-5 pt-5 text-[15px] font-semibold">Latest receipts</h2>
-          {receipts.length ? (
-            <div className="table-scroll mt-3">
+      <section className="table-wrap">
+        {view === "waiting" ? (
+          waiting.results.length ? (
+            <div className="table-scroll">
               <table className="table">
+                <thead><tr><th>Gift date</th><th>Donor</th><th>Gift</th><th className="text-right">Eligible</th><th>Ready?</th><th /></tr></thead>
                 <tbody>
-                  {receipts.map((r) => (
-                    <tr key={r.id}>
-                      <td><Link href={`/staff/receipts/${r.number}`} className="font-mono text-[12px] text-brand-700 hover:underline">{r.number}</Link></td>
-                      <td>{r.donor.firstName} {r.donor.lastName}<p className="text-[12px] text-ink-muted">{r.organization.name}</p></td>
-                      <td className="whitespace-nowrap text-ink-muted">{date(r.issuedAt)}</td>
-                      <td className="num text-right">{money(r.amountCents, { cents: true })}</td>
-                      <td><StatusBadge status={r.status} /></td>
+                  {waiting.results.map((g) => (
+                    <tr key={g.id}>
+                      <td className="whitespace-nowrap text-ink-muted">{date(g.date)}</td>
+                      <td><p className="font-medium">{g.donor_name || g.donor_email}</p><p className="text-[12px] text-ink-muted">{g.donor_email}</p></td>
+                      <td>{[g.donate_to, g.donation_type].filter(Boolean).join(" · ") || "General giving"}</td>
+                      <td className="num text-right font-medium">{money(g.eligible_cents, { cents: true })}</td>
+                      <td className="max-w-[240px]">{g.problem ? <span className="text-[13px] text-sun-700">{g.problem}</span> : <Badge tone="green">Ready</Badge>}</td>
+                      <td className="text-right"><Link href={`/staff/receipts/gift/${g.id}`} className="btn-secondary btn-sm">Open</Link></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <Empty icon="file" title="No receipts yet" />
-          )}
-        </section>
-      </div>
+          ) : <Empty icon="checkCircle" title={`No ${year} gifts are waiting for a receipt`} />
+        ) : ledger.results.length ? (
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th>Receipt</th><th>Donor</th><th>Issued</th><th className="text-right">Amount</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {ledger.results.map((r) => (
+                  <tr key={r.id}>
+                    <td className="font-medium">{r.number}</td>
+                    <td>{r.donor_name}<p className="text-[12px] text-ink-muted">{r.donor_email}</p></td>
+                    <td className="whitespace-nowrap text-ink-muted">{date(r.issued_at)}</td>
+                    <td className="num text-right">{money(r.amount_cents, { cents: true })}</td>
+                    <td>
+                      <LabelBadge labels={RECEIPT_STATUS} value={r.status} />
+                      {r.needs_correction && <p className="mt-1 text-[12px] text-sun-700">{r.eligible_cents ? `Eligible amount is now ${money(r.eligible_cents, { cents: true })}` : "The gift is no longer eligible"}</p>}
+                    </td>
+                    <td className="text-right"><Link href={`/staff/receipts/${r.id}`} className="btn-secondary btn-sm">Open</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <Empty icon="file" title={view === "correct" ? "Every receipt matches its gift" : "No receipts found"} />}
+      </section>
+      <Pager page={page} pages={Math.ceil(count / PAGE_SIZE)} hrefFor={(p) => href({ page: p })} />
+
+      {batches.results.length > 0 && (
+        <>
+          <h2 className="mb-3 mt-8 text-[15px] font-semibold">Yearly runs</h2>
+          <ul className="card divide-y divide-line text-[13px]">
+            {batches.results.map((b) => (
+              <li key={b.id} className="flex flex-wrap justify-between gap-2 px-4 py-3">
+                <span><b>{b.tax_year}</b> · {dateTime(b.started_at)}</span>
+                <span className="text-ink-muted">{b.status === "running" ? `Working: ${b.issued} of ${b.total}` : `${plural(b.issued, "receipt")} created${b.skipped ? `, ${plural(b.skipped, "gift")} still without one` : ""}`}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

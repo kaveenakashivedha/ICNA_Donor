@@ -1,103 +1,59 @@
-// @ts-nocheck
-import { requireDonor } from "~/lib/auth";
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Badge, Empty, Icon, OrgMark, PageHeader, StatusBadge } from "~/components/ui";
+import Link from "next/link";
+import { Badge, Empty, Icon, LabelBadge, PageHeader, Pager } from "~/components/ui";
+import { apiGet } from "~/lib/api";
+import { accessToken, requireDonor } from "~/lib/auth";
+import { PAGE_SIZE, type Page } from "~/lib/finance";
+import { param, qs, type SearchParams } from "~/lib/form";
 import { date, money } from "~/lib/format";
-import { param, type SearchParams } from "~/lib/form";
+import type { Profile } from "~/lib/profile";
+import { RECEIPT_STATUS, type Receipt } from "~/lib/receipts";
 
 export const metadata: Metadata = { title: "My receipts" };
 
 export default async function ReceiptsPage({ searchParams }: { searchParams: SearchParams }) {
-  const donor = await requireDonor();
-  const sp = await searchParams;
-  const [statements, receipts] = await Promise.all([
-    db.annualStatement.findMany({ where: { donorId: donor.id }, orderBy: [{ year: "desc" }, { issuedAt: "desc" }], include: { organization: true } }),
-    db.taxReceipt.findMany({ where: { donorId: donor.id }, orderBy: { issuedAt: "desc" }, include: { organization: true, donation: { include: { campaign: true } } } }),
+  await requireDonor();
+  const page = Math.max(1, Math.floor(Number(param(await searchParams, "page"))) || 1);
+  const token = await accessToken();
+  const [receipts, profile] = await Promise.all([
+    apiGet<Page<Receipt>>(`/api/v1/receipts/${qs({ page })}`, token),
+    apiGet<Profile>("/api/v1/donor/profile/", token),
   ]);
-  const years = [...new Set(receipts.map((r) => r.donation.receivedAt.getFullYear()))].sort((a, b) => b - a);
-  const year = Number(param(sp, "year")) || years[0];
-  const shown = receipts.filter((r) => r.donation.receivedAt.getFullYear() === year);
+  const complete = profile.first_name && profile.street && profile.city && profile.province && profile.postal_code;
 
   return (
     <>
-      <PageHeader title="My receipts" description="Official tax receipts for each gift and a yearly statement from every organization you support." />
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-[15px] font-semibold">Yearly giving statements</h2>
-        {statements.length ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {statements.map((s) => (
-              <Link key={s.id} href={`/portal/receipts/${s.number}`} className="card flex items-center gap-4 p-4 transition-shadow hover:shadow-lift">
-                <OrgMark org={s.organization} size={42} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-medium text-ink-muted">{s.year} statement</p>
-                  <p className="truncate font-semibold">{s.organization.name}</p>
-                  <p className="num text-[13px] text-ink-muted">{money(s.totalCents)} · {s.giftCount} gifts</p>
-                </div>
-                <Icon name="download" size={18} className="text-brand-700" />
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="card p-5 text-[13px] text-ink-muted">Statements are issued by each organization after the year ends. They'll appear here automatically.</div>
-        )}
-      </section>
-
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[15px] font-semibold">Gift receipts</h2>
-          {years.length > 1 && (
-            <nav className="flex gap-1" aria-label="Receipt year">
-              {years.map((y) => (
-                <Link key={y} href={`/portal/receipts?year=${y}`} aria-current={y === year ? "page" : undefined} className={`btn-sm btn ${y === year ? "bg-brand-700 text-white" : "btn-secondary"}`}>
-                  {y}
-                </Link>
-              ))}
-            </nav>
-          )}
-        </div>
-        <div className="table-wrap">
-          {shown.length ? (
-            <div className="table-scroll">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Receipt</th>
-                    <th>Organization</th>
-                    <th>Gift date</th>
-                    <th className="text-right">Amount</th>
-                    <th>Status</th>
-                    <th />
+      <PageHeader title="My receipts" description="Official tax receipts for your donations." />
+      {!complete && (
+        <p className="mb-5 rounded-lg border border-sun-100 bg-sun-50 px-4 py-3 text-[13px] text-sun-700">
+          A tax receipt must show your name and address. <Link href="/portal/profile" className="font-semibold underline">Add them to your profile</Link>
+        </p>
+      )}
+      <section className="table-wrap">
+        {receipts.results.length ? (
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th>Tax year</th><th>Receipt</th><th>Gift date</th><th className="text-right">Amount</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {receipts.results.map((r) => (
+                  <tr key={r.id}>
+                    <td className="num">{r.tax_year}</td>
+                    <td><p className="font-medium">{r.number}</p><p className="text-[12px] text-ink-muted">{r.issuer}</p></td>
+                    <td className="whitespace-nowrap">{date(r.donated_at)}<span className="block text-[12px] text-ink-muted">{r.donate_to || "General giving"}</span></td>
+                    <td className="num text-right font-medium">{money(r.amount_cents, { cents: true })}</td>
+                    <td>
+                      {r.is_sample && r.status !== "void" ? <Badge tone="amber">Sample, not for taxes</Badge> : <LabelBadge labels={RECEIPT_STATUS} value={r.status} />}
+                      {r.status === "void" && <p className="mt-1 text-[12px] text-ink-muted">{r.void_reason}</p>}
+                    </td>
+                    <td className="text-right">{r.status === "issued" && <a href={`/receipt/${r.id}`} className="btn-secondary btn-sm"><Icon name="download" size={14} /> Download</a>}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {shown.map((r) => (
-                    <tr key={r.id}>
-                      <td className="font-mono text-[12px]">{r.number}</td>
-                      <td>
-                        <p className="font-medium">{r.organization.name}</p>
-                        <p className="text-[12px] text-ink-muted">{r.donation.campaign?.title ?? "General support"}</p>
-                      </td>
-                      <td className="whitespace-nowrap">{date(r.donation.receivedAt)}</td>
-                      <td className="num text-right font-medium">{money(r.amountCents, { cents: true })}</td>
-                      <td>{r.status === "ISSUED" ? <Badge tone="green" icon="check">Issued</Badge> : <StatusBadge status={r.status} />}</td>
-                      <td className="text-right">
-                        <Link href={`/portal/receipts/${r.number}`} className="btn-secondary btn-sm">
-                          <Icon name="file" size={14} /> Open
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty icon="file" title="No receipts yet">Each tax-deductible gift gets its own receipt the moment it completes.</Empty>
-          )}
-        </div>
-        {shown.length > 0 && <p className="mt-3 text-[12px] text-ink-muted">Showing {shown.length} receipts for gifts made in {year}.</p>}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <Empty icon="file" title="No receipts yet">Our finance team issues them after checking your donations. We will email you.</Empty>}
       </section>
+      <Pager page={page} pages={Math.ceil(receipts.count / PAGE_SIZE)} hrefFor={(p) => `/portal/receipts${qs({ page: p })}`} />
     </>
   );
 }

@@ -14,6 +14,7 @@ from donation.models import (
     Donation, DonationOutboxEvent, OfflineGiving, OfflinePledge, OfflineSubmission, ReviewStatus, TaxStatus,
 )
 from donation.services import cents
+from drp.sharepoint import web_url
 
 KINDS = {"gifts": OfflineGiving, "pledges": OfflinePledge}
 EVENT_PREFIX = {OfflineGiving: "OfflineDonation", OfflinePledge: "OfflinePledge"}
@@ -31,7 +32,7 @@ def _event(record, name):
     payload = {"id": record.id, "donor_id": record.donor_id}
     if isinstance(record, OfflineGiving) and record.donation_id:
         payload["donation_id"] = record.donation_id
-    # The emails (phase 6) and Salesforce sync (phase 7) will use these
+    # The emails use these, and the Salesforce sync (phase 7) will too
     DonationOutboxEvent.record(f"{EVENT_PREFIX[type(record)]}{name}", payload, record.id)
 
 
@@ -56,6 +57,7 @@ def _assign(record, data):
         old, storage = record.proof_file.name, record.proof_file.storage
         record.proof_file_name = Path(proof.name).name[-255:]
         record.proof_file.save(f"{uuid.uuid4().hex}{proof.safe_extension}", proof, save=False)
+        record.sharepoint_document_url = web_url(record.proof_file)
         if old:
             transaction.on_commit(lambda: storage.delete(old), using="donation")
 

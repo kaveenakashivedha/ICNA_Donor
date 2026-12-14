@@ -2,6 +2,7 @@ import logging
 import uuid
 from datetime import timedelta
 
+from celery import current_app
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models, router, transaction
 from django.utils import timezone
@@ -21,6 +22,8 @@ class AbstractOutboxEvent(models.Model):
         PENDING = "pending", "Pending"
         DELIVERED = "delivered", "Delivered"
         FAILED = "failed", "Failed"
+
+    delivery_task = None  # Celery task that delivers these events straight away
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event_type = models.CharField(max_length=100)
@@ -44,13 +47,16 @@ class AbstractOutboxEvent(models.Model):
         return f"{self.event_type} ({self.status})"
 
     @classmethod
-    def record(cls, event_type, payload, aggregate_id=""):
+    def record(cls, event_type, payload, aggregate_id="", soon=True):
         """Store an event. Must run inside the transaction that changes the business data."""
         using = router.db_for_write(cls)
         if not transaction.get_connection(using).in_atomic_block:
             raise transaction.TransactionManagementError(
                 f"{cls.__name__}.record() must be called inside transaction.atomic(using={using!r})"
             )
+        if cls.delivery_task and soon:
+            # If the queue is down this is only logged: the scheduled run delivers the event later
+            transaction.on_commit(lambda: current_app.send_task(cls.delivery_task), using=using, robust=True)
         return cls.objects.create(event_type=event_type, payload=payload, aggregate_id=str(aggregate_id))
 
 
@@ -58,12 +64,14 @@ def deliver_events(model, handlers, limit=100):
     """
     Pass waiting events to their handlers: {event_type: function(payload)}.
     Handlers may see an event more than once, so they must be safe to repeat.
+    The payload includes the event_id. Returns how many events were tried.
     """
     using = router.db_for_write(model)
     due = model.objects.filter(
         status=model.Status.PENDING, event_type__in=handlers, available_at__lte=timezone.now()
     )
-    for event_id in list(due.values_list("id", flat=True)[:limit]):
+    event_ids = list(due.values_list("id", flat=True)[:limit])
+    for event_id in event_ids:
         with transaction.atomic(using=using):
             # Skip events another worker is already delivering
             event = due.select_for_update(skip_locked=True).filter(id=event_id).first()
@@ -71,7 +79,7 @@ def deliver_events(model, handlers, limit=100):
                 continue
             event.attempt_count += 1
             try:
-                handlers[event.event_type](event.payload)
+                handlers[event.event_type]({**event.payload, "event_id": str(event.id)})
             except Exception as exc:
                 logger.exception("Could not deliver %s %s", event.event_type, event.id)
                 event.last_error = str(exc)[:2000]
@@ -83,3 +91,4 @@ def deliver_events(model, handlers, limit=100):
                 event.delivered_at = timezone.now()
                 event.last_error = ""
             event.save()
+    return len(event_ids)
