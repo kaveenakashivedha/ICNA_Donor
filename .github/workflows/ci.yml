@@ -2,12 +2,31 @@ name: CI
 on:
   push:
   pull_request:
+
 jobs:
-  validate-migrations:
+  backend:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
+    services:
+      # One server holds the three service databases, as in Azure
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: drp
+          POSTGRES_PASSWORD: drp_dev_password
+          POSTGRES_DB: drp_core
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U drp" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      CORE_DB_PORT: "5432"
+      DONATION_DB_PORT: "5432"
+      PAYMENT_DB_PORT: "5432"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -15,9 +34,46 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.txt
+      - name: Install the libraries receipts need
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Use example environment
         run: cp .env.example .env
       - name: Check models and migrations match
         run: python manage.py makemigrations --check --dry-run
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Check production settings
+        run: python manage.py check --deploy --fail-level WARNING
+        env:
+          DJANGO_SETTINGS_MODULE: drp.settings.production
+          DJANGO_SECRET_KEY: ci-only-not-a-real-secret-ci-only-not-a-real-secret-ci-only
+          ALLOWED_HOSTS: api.example.org
+          FRONTEND_URL: https://portal.example.org
+          CORS_ALLOWED_ORIGINS: https://portal.example.org
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Check types
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Azure template
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null

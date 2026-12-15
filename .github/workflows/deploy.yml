@@ -1,0 +1,80 @@
+# Releases a new version: builds both images, updates the databases, then switches every app over.
+# Runs on every push to main. The "production" environment in GitHub can require someone to approve it.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency: production
+
+jobs:
+  deploy:
+    # Skipped until the Azure details are added to the production environment
+    if: vars.AZURE_RESOURCE_GROUP != ''
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      NAME: ${{ vars.DRP_NAME || 'drp-prod' }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Find the image registry
+        run: echo "REGISTRY=$(az acr list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)" >> "$GITHUB_ENV"
+
+      - name: Build the images in Azure
+        run: |
+          az acr build -r "$REGISTRY" -t "drp-api:$TAG" backend
+          az acr build -r "$REGISTRY" -t "drp-frontend:$TAG" frontend
+
+      - name: Update the databases
+        run: |
+          server=$(az acr show -n "$REGISTRY" --query loginServer -o tsv)
+          echo "SERVER=$server" >> "$GITHUB_ENV"
+          az containerapp job update -g "$RESOURCE_GROUP" -n "$NAME-migrate" \
+            --image "$server/drp-api:$TAG" --command sh scripts/migrate.sh -o none
+          run=$(az containerapp job start -g "$RESOURCE_GROUP" -n "$NAME-migrate" --query name -o tsv)
+          for _ in $(seq 1 90); do
+            status=$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$NAME-migrate" \
+              --job-execution-name "$run" --query properties.status -o tsv)
+            echo "Migrations: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed|Stopped|Degraded) echo "::error::Migrations failed. Nothing was switched over; see the job's logs in Azure."; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::Migrations did not finish in 30 minutes."; exit 1
+
+      - name: Switch the apps to the new version
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME-worker" --image "$SERVER/drp-api:$TAG" \
+            --command celery -A drp worker --loglevel=info --concurrency=2 -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME-scheduler" --image "$SERVER/drp-api:$TAG" \
+            --command celery -A drp beat --loglevel=info \
+            --scheduler django_celery_beat.schedulers:DatabaseScheduler --pidfile=/tmp/celerybeat.pid -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME-api" --image "$SERVER/drp-api:$TAG" -o none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME-portal" --image "$SERVER/drp-frontend:$TAG" -o none
+          # The sample image used before the first release listens on port 80
+          az containerapp ingress update -g "$RESOURCE_GROUP" -n "$NAME-api" --target-port 8000 -o none
+          az containerapp ingress update -g "$RESOURCE_GROUP" -n "$NAME-portal" --target-port 3000 -o none
+
+      - name: Check the API answers
+        run: |
+          host=$(az containerapp show -g "$RESOURCE_GROUP" -n "$NAME-api" --query properties.configuration.ingress.fqdn -o tsv)
+          for _ in $(seq 1 30); do
+            curl -fsS "https://$host/health" && exit 0
+            sleep 10
+          done
+          echo "::error::The API did not become healthy."; exit 1

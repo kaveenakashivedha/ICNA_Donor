@@ -9,7 +9,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <div className="flex min-h-screen flex-col bg-white">
       <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
         <div className="container-page flex h-16 items-center gap-6">
-          <Link href="/" aria-label="Kindred home">
+          <Link href="/" aria-label="ICNA Donor Portal home">
             <Logo />
           </Link>
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
@@ -66,7 +66,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           </div>
         </div>
         <div className="container-page border-t border-line py-5 text-[12px] text-ink-faint">
-          Gifts are processed securely. Card details are handled by the payment provider and never stored by Kindred.
+          Gifts are processed securely. Card details are handled by the payment provider and never stored by the portal.
         </div>
       </footer>
     </div>

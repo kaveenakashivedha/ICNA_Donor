@@ -1,3 +1,4 @@
 backend/.env
 PLAN.md
 backend/private/
+backend/staticfiles/

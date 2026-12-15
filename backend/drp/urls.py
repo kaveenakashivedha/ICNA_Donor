@@ -1,8 +1,8 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/v1/auth/", include("core.urls.auth")),
     path("api/v1/donor/", include("core.urls.donor")),
     path("api/v1/dashboard/", include("core.urls.dashboard")),
@@ -15,3 +15,6 @@ urlpatterns = [
     path("api/v1/events/", include("core.urls.events")),
     path("health", include("core.urls.health")),
 ]
+
+if settings.ADMIN_ENABLED:
+    urlpatterns.append(path("admin/", admin.site.urls))

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "name": { "value": "drp-prod" },
+    "portalUrl": { "value": "" },
+    "apiHost": { "value": "" },
+    "appSettings": {
+      "value": {
+        "ENTRA_TENANT_ID": "",
+        "ENTRA_CLIENT_ID": "",
+        "STRIPE_PUBLISHABLE_KEY": "",
+        "PAYPAL_LIVE": "False",
+        "SF_DOMAIN": "login",
+        "SHAREPOINT_TENANT_ID": "",
+        "SHAREPOINT_CLIENT_ID": "",
+        "SHAREPOINT_SITE_URL": "",
+        "ACS_SENDER_ADDRESS": "",
+        "RECEIPTS_LIVE": "False",
+        "EMAIL_BRAND": "ICNA Donor Portal"
+      }
+    }
+  }
+}

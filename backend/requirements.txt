@@ -1,22 +1,22 @@
 # Web framework
-Django==5.1.4
-djangorestframework==3.15.2
+Django==5.2.20  # Long-term support release, security fixes until April 2028
+djangorestframework==3.18.3
 django-cors-headers==4.6.0
 
 # Database
 psycopg2-binary==2.9.10
 
 # Auth - JWT
-djangorestframework-simplejwt==5.3.1
-PyJWT==2.10.1
-cryptography==44.0.0
+djangorestframework-simplejwt==5.5.1
+PyJWT==2.15.1
+cryptography==51.0.1
 
 # Celery - async tasks
 celery==5.4.0
 kombu==5.7.0  # Celery messaging; its version decides which redis is allowed
 redis==6.4.0
-django-celery-beat==2.7.0
-django-celery-results==2.5.1
+django-celery-beat==2.9.0
+django-celery-results==2.6.0
 
 # Stripe - payments
 stripe==11.4.0
@@ -28,20 +28,23 @@ simple-salesforce==1.12.6
 azure-communication-email==1.0.0
 
 # PDF generation - tax receipts
-WeasyPrint==63.1
+WeasyPrint==70.0
 
 # Environment variables
 python-decouple==3.8
 
 # Utilities
-Pillow==11.1.0
+Pillow==13.0.0
 python-dateutil==2.9.0
-requests==2.32.3
+requests==2.34.2
 
 # Production server
 gunicorn==23.0.0
+whitenoise==6.12.0  # Static files for the admin pages
+python-json-logger==4.2.0
+azure-monitor-opentelemetry==1.8.13  # Sends logs and errors to Azure Monitor
 
 # Dev / testing
-pytest==8.3.4
-pytest-django==4.9.0
+pytest==9.2.0
+pytest-django==4.14.0
 factory-boy==3.3.1

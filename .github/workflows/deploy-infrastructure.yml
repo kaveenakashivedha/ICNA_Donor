@@ -1,0 +1,77 @@
+# Creates or updates the Azure resources in infra/main.bicep. Run it by hand from the Actions tab:
+# first when setting up, then whenever a setting or secret changes. See infra/README.md.
+name: Deploy infrastructure
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # Signs in to Azure without a stored password
+  contents: read
+
+concurrency: production
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      NAME: ${{ vars.DRP_NAME || 'drp-prod' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Keep the version that is running now
+        id: current
+        run: |
+          image=$(az containerapp show -g "$RESOURCE_GROUP" -n "$NAME-api" \
+            --query "properties.template.containers[0].image" -o tsv 2>/dev/null || true)
+          case "$image" in
+            *drp-api:*) echo "tag=${image##*:}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "tag=" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Gather the secrets
+        # Written to a file so no secret appears in a command line or the log. Blank ones are skipped.
+        env:
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+          PAYPAL_CLIENT_SECRET: ${{ secrets.PAYPAL_CLIENT_SECRET }}
+          PAYPAL_WEBHOOK_ID: ${{ secrets.PAYPAL_WEBHOOK_ID }}
+          SF_USERNAME: ${{ secrets.SF_USERNAME }}
+          SF_PASSWORD: ${{ secrets.SF_PASSWORD }}
+          SF_SECURITY_TOKEN: ${{ secrets.SF_SECURITY_TOKEN }}
+          SHAREPOINT_CLIENT_SECRET: ${{ secrets.SHAREPOINT_CLIENT_SECRET }}
+          ACS_CONNECTION_STRING: ${{ secrets.ACS_CONNECTION_STRING }}
+        run: |
+          umask 077
+          jq -n \
+            --arg db "$POSTGRES_ADMIN_PASSWORD" --arg key "$DJANGO_SECRET_KEY" \
+            '{"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+              contentVersion: "1.0.0.0",
+              parameters: {
+                postgresAdminPassword: {value: $db},
+                djangoSecretKey: {value: $key},
+                appSecrets: {value: (env | with_entries(select(.key | IN(
+                  "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET",
+                  "PAYPAL_WEBHOOK_ID", "SF_USERNAME", "SF_PASSWORD", "SF_SECURITY_TOKEN",
+                  "SHAREPOINT_CLIENT_SECRET", "ACS_CONNECTION_STRING")) | select(.value != "")))}
+              }}' > "$RUNNER_TEMP/secrets.json"
+
+      - name: Deploy
+        run: |
+          az deployment group create -g "$RESOURCE_GROUP" --name "drp-${{ github.run_number }}" \
+            -f infra/main.bicep -p infra/main.parameters.json -p "@$RUNNER_TEMP/secrets.json" \
+            -p name="$NAME" imageTag="${{ steps.current.outputs.tag }}" alertEmail="${{ vars.ALERT_EMAIL }}" \
+            --query properties.outputs -o json
+
+      - name: Remove the secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/secrets.json"

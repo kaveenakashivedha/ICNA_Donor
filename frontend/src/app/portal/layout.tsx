@@ -58,7 +58,7 @@ export default async function PortalLayout({ children }: { children: React.React
           <p className="flex items-center gap-2 text-[13px] font-semibold text-brand-900">
             <Icon name="heart" size={16} className="text-brand-700" /> Your generosity creates change.
           </p>
-          <p className="mt-1 text-[12px] text-brand-800/80">Thank you for giving through Kindred.</p>
+          <p className="mt-1 text-[12px] text-brand-800/80">Thank you for giving through ICNA.</p>
         </div>
       </aside>
 

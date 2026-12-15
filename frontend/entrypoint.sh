@@ -1,4 +1,4 @@
 #!/bin/sh
 set -e
-echo "Starting application..."
-exec npm start
+echo "Starting the portal..."
+exec node server.js

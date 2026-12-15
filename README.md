@@ -1,174 +1,82 @@
-# Kindred — Donor Management Platform
+# ICNA Donor Relationship Portal
 
-Monolithic **Next.js** application (TypeScript, App Router, server actions), Prisma and PostgreSQL.
-One donor identity is shared by every member nonprofit: a donor signs in once and sees all their
-giving, receipts and activity across organizations, while each organization keeps its own records,
-campaigns and staff.
+One portal where donors give, see their giving history and tax receipts, join events and volunteer. ICNA staff use it to manage offline gifts, refunds, receipts, reconciliation, events and volunteer shifts.
 
-- **Public site:** home, campaigns with progress and updates, and a giving form (one-time or recurring,
-  designated funds, fee coverage, dedications, anonymous gifts).
-- **Donor portal (`/portal`):** passwordless sign-in with an emailed code; dashboard with giving this year,
-  last year and monthly; gift history; recurring plans (change amount, card, pause, cancel); tax receipts
-  and annual statements (printable); impact by cause and organization; followed organizations; campaigns;
-  event RSVPs; volunteer shifts; profile, communication preferences and saved cards; notifications; help.
-- **Staff workspace (`/staff`)** with role-based access, scoped to one organization or the whole platform:
-  - **Finance administrator:** donations, offline gift entry with two-person review, refunds, receipts and
-    annual statements, recurring plans (charge due plans), payout reconciliation, reports with CSV export,
-    donor profiles and notes.
-  - **Volunteer coordinator:** events and RSVPs, volunteer shifts, rosters and attendance.
-  - **Portal administrator:** everything above, plus organizations and designations, campaigns and
-    updates, duplicate donor matching and merge, team and roles, message templates, integrations and
-    the audit log.
+## How it is built
 
-## Demo data
+| Part | Technology | Folder |
+|---|---|---|
+| Portal (what people see) | Next.js 15, React server components and server actions | `frontend/` |
+| API | Django 5.2 LTS and Django REST Framework | `backend/` |
+| Background work | Celery worker and scheduler, with Redis | `backend/tasks/` |
+| Databases | PostgreSQL 16: one database each for core, donations and payments | |
+| Hosting | Azure Container Apps | `infra/` |
 
-On first start the app seeds four fictional nonprofits (food bank, education fund, health clinic,
-shelter relief) with designations and campaigns, about 40 donors and two years of gifts, recurring
-plans, receipts, last year's statements, payouts (one with a discrepancy), events, volunteer shifts,
-offline gifts waiting for review, duplicate donor records and a few failed integration events.
+The browser only talks to the portal. The portal's server calls the API, and keeps sign-in tokens in httpOnly cookies.
 
-| Who | Sign in | Credentials |
-| --- | --- | --- |
-| Donor | `/sign-in` | `amina.yusuf@example.com`, code `246810` (`DEMO_DONOR_CODE`) |
-| Portal administrator | `/staff/sign-in` | `admin@kindred.example` / `change-me-demo` (`DEMO_PASSWORD`) |
-| Finance administrator | `/staff/sign-in` | `finance@kindred.example` / `change-me-demo` |
-| Finance reviewer | `/staff/sign-in` | `reviewer@kindred.example` / `change-me-demo` |
-| Volunteer coordinator (Riverbend only) | `/staff/sign-in` | `volunteers@riverbend.example` / `change-me-demo` |
+Each service reads and writes only its own database, through a database router. Changes that other services need are written to an outbox in the same transaction, and the worker delivers them. That way a Salesforce, SharePoint or email failure never blocks or reverses a donation.
 
-The demo code works only for `@example.com` addresses. Any other email receives a real one-time code
-(10 minutes, 5 attempts). Set `SEED_DEMO_DATA=false` to start with an empty database; seeding runs once
-and is skipped when an organization already exists. Set a long random `SESSION_SECRET` and
-`DEMO_DONOR_CODE=` (empty) before any real deployment.
+Each API service is a Django app in `backend/`:
 
-Payments are simulated: any card number that passes the Luhn check succeeds, and
-`4000 0000 0000 0002` is declined. Replace `src/server/payments.ts` with your payment provider.
+- `core`: people, roles, sign-in, events and volunteering
+- `donation`: donations, offline gifts, pledges and tax receipts
+- `payment`: gateways (Stripe, PayPal), refunds, disputes, recurring gifts and reconciliation
+- `communication`: emails and their delivery log
 
-## Architecture Pattern
+## Run it locally
 
-Pattern: Next.js monolith (TypeScript + PostgreSQL via Prisma) with a transactional outbox
-
-### Stack
-
-- Frontend: Next.js (React server components)
-- Backend: Next.js server actions and route handlers
-- Database: PostgreSQL
-- Runtime: Docker
-
-### Docker Images
-
-- Node: `node:24.19.0-alpine`
-- Postgres: `postgres:16.15-alpine`
-
-## Quick start (Docker)
+You need Docker.
 
 ```bash
-docker compose up --build
+cp backend/.env.example backend/.env   # then set DJANGO_SECRET_KEY
+docker compose up -d --build
 ```
 
-- App: `http://localhost:5179` (override with `PREVIEW_PORT`)
-- Secondary host map: `BACKEND_PORT` (default `8900`) → same container port `3000`
+- Portal: http://localhost:3000
+- API health: http://localhost:8000/health
 
-Database credentials (Compose, Prisma, and `.env.example`):
+The first start applies the migrations. After changing backend code, run `docker compose restart api worker beat`. After changing frontend code, run `docker compose up -d --build frontend`.
 
-- Host: `db` inside Docker, `localhost` when running Postgres locally
-- Database / user / password: `app` / `app` / `app`
-- `DATABASE_URL=postgresql://app:app@db:5432/app`
+### Test accounts
 
-## Local development (optional)
+Locally, the sign-in pages list test accounts that need no password. They exist only with the development settings, and production turns them off.
 
-1. Start PostgreSQL and set `DATABASE_URL` in `frontend/.env` (see `frontend/.env.example`).
-2. From `frontend/`:
+| Account | Sign in at | Roles |
+|---|---|---|
+| `donor@drp.test` | `/sign-in` | Donor |
+| `finance@drp.test` | `/staff/sign-in` | Finance |
+| `volunteer@drp.test` | `/staff/sign-in` | Volunteer coordinator |
+| `admin@drp.test` | `/staff/sign-in` | Portal administrator |
+
+Real sign-in uses Microsoft Entra External ID, once ICNA provides the tenant and client IDs.
+
+### Payments locally
+
+Stripe works with test keys in `backend/.env`. PayPal stays hidden until `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are set; use a PayPal sandbox app. Every option is explained in `backend/.env.example`.
+
+## Tests
 
 ```bash
-npm install
-npx prisma migrate dev
-npx prisma db seed
-npm run dev
+docker exec drp-api python -m pytest -q                              # backend tests
+docker exec drp-api python manage.py makemigrations --check          # models match migrations
+cd frontend && npx tsc --noEmit                                      # portal types
 ```
 
-## Environment
+GitHub Actions runs these on every push, together with the production settings check, a portal build and an Azure template check.
 
-See `frontend/.env.example`.
+## Database migrations
 
-| Variable | Purpose |
-| --- | --- |
-| `SESSION_SECRET` | Signs donor and staff session cookies. |
-| `SEED_DEMO_DATA`, `DEMO_PASSWORD`, `DEMO_DONOR_CODE` | Demo data, staff password and donor sign-in code. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Outgoing email. When unset, emails are logged to stdout. |
-| `CRM_WEBHOOK_URL`, `DOCUMENTS_WEBHOOK_URL`, `PAYMENTS_WEBHOOK_URL` | Integration endpoints that receive outbox events as JSON. When unset, delivery is simulated. |
-| `CRON_SECRET` | Enables `POST /api/cron` (charges due recurring plans and delivers the outbox). |
+Every change to a model needs a new migration: `docker exec drp-api python manage.py makemigrations`. Never edit or delete existing migrations. Prefer adding a column over renaming or dropping one, because a release must never lose data.
 
-## Integrations and scheduled work
+In production, each release runs `backend/scripts/migrate.sh` before the new version starts.
 
-Gifts, refunds, receipts, statements, RSVPs, merges and staff invites write an event to the
-`outbox_event` table in the same database transaction as the change. A worker delivers each event to
-email, CRM, document storage or the payment provider and retries with backoff; after five failures the
-event is marked failed and can be retried from **Staff → Integrations**.
+## Deployment
 
-The worker runs right after each change. Schedule the recurring charge run and a catch-up delivery with:
+See [infra/README.md](infra/README.md): the Azure resources, alerts, backups, first deployment and every later release.
 
-```bash
-curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:5179/api/cron
-```
+Production refuses to start with unsafe settings, such as a short secret key, a `*` host or a portal address without `https://`.
 
-## Database Migrations
+## Not finished yet
 
-This project uses **Prisma migrations**.
-
-### Development
-
-```bash
-npx prisma migrate dev --name schema_update
-npx prisma migrate dev
-```
-
-### Production
-
-Apply versioned migrations only after the database is reachable. Never generate
-new migrations, flush, reset, or drop the database during deploy.
-
-```bash
-npx prisma migrate deploy
-```
-
-### Creating a migration
-
-```bash
-npx prisma migrate dev --name schema_update
-```
-
-Inspect existing migration files first. Add a **new** revision for schema
-changes. Do not delete, rewrite, squash, or reset existing migrations.
-
-### Applying migrations
-
-```bash
-npx prisma migrate dev
-```
-
-Destructive operations (drop column/table, null to required, type changes,
-renames) can cause data loss. Prefer add + backfill + later remove, and
-document any unavoidable data-loss risk in the migration file.
-
-## Project layout
-
-```
-docker-compose.yml
-frontend/
-  Dockerfile
-  entrypoint.sh
-  prisma/              schema, migrations, demo seed
-  src/app/(site)/      public site, giving form, donor sign-in
-  src/app/portal/      donor portal
-  src/app/staff/       staff workspace (finance, volunteers, administration)
-  src/app/actions/     server actions
-  src/app/api/cron/    scheduled work endpoint
-  src/server/          auth, sessions, giving, payments, outbox, messaging, queries
-  src/components/      shared UI
-```
-
-## Email
-
-Every email uses an editable template (**Staff → Message templates**) and is recorded in
-`message_log`. If `SMTP_*` variables are set, messages are sent via Nodemailer; otherwise content is
-logged to the container stdout (preview-friendly).
+- **Waiting for ICNA:** Microsoft sign-in, Salesforce sync, SharePoint storage, sending email, Moneris and Zeffy, and real tax receipt details. Until `RECEIPTS_LIVE` is on, every receipt is marked as a sample.
+- **Pages without data yet:** the home page, a staff donation's detail page, reports, donors, campaigns, organizations, matching, integrations, audit, impact and help.

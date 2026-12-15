@@ -43,6 +43,9 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "drp.urls"
 
+# Django's own admin pages. Production turns them off unless ADMIN_ENABLED is set.
+ADMIN_ENABLED = True
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -110,6 +113,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "core.exceptions.drp_exception_handler",
+    # Limits count per signed-in person. See drp/throttling.py
+    "DEFAULT_THROTTLE_CLASSES": ["drp.throttling.SignedInRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"user": config("API_RATE_LIMIT", default="600/min")},
 }
 
 # --- JWT ---
@@ -134,6 +140,9 @@ ENTRA_JWKS_URL = config("ENTRA_JWKS_URL", default=f"{ENTRA_AUTHORITY}/discovery/
 
 # Passwordless test accounts. Only development settings can turn this on.
 DEV_LOGIN_ENABLED = False
+
+# --- Azure Monitor (Application Insights). Blank: nothing is sent. ---
+APPLICATIONINSIGHTS_CONNECTION_STRING = config("APPLICATIONINSIGHTS_CONNECTION_STRING", default="")
 
 # --- Stripe ---
 STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")

@@ -71,6 +71,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: drp-api
+    user: root  # The image runs as an ordinary user; locally the mounted code and older volumes belong to root
     command: >
       sh -c "python manage.py migrate --database=default &&
              python manage.py migrate --database=donation &&
@@ -118,6 +119,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: drp-worker
+    user: root  # The image runs as an ordinary user; locally the mounted code and older volumes belong to root
     command: celery -A drp worker --loglevel=info --concurrency=4
     env_file:
       - ./backend/.env
@@ -145,6 +147,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: drp-beat
+    user: root  # The image runs as an ordinary user; locally the mounted code and older volumes belong to root
     command: celery -A drp beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
     env_file:
       - ./backend/.env
@@ -175,7 +178,6 @@ services:
       DJANGO_API_URL: http://api:8000
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      SESSION_SECRET: "${SESSION_SECRET:-change-me-to-a-long-random-string}"
     ports:
       - "${PREVIEW_PORT:-3000}:3000"
     healthcheck:

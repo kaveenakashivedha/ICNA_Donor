@@ -3,8 +3,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Kindred — Donor portal",
-    template: "%s · Kindred",
+    default: "ICNA Donor Portal",
+    template: "%s · ICNA Donor Portal",
   },
   description: "One donor account for every organization you support: give, track your giving, download tax receipts, join events and volunteer.",
 };

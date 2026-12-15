@@ -11,7 +11,7 @@ const FAQ = [
   ["How do I change or stop a monthly gift?", "Go to Recurring giving. You can change the amount, switch cards, pause or cancel at any time. Changes apply from the next scheduled gift."],
   ["Why can't I edit a donation?", "Gift records belong to the organization that received them. If something is wrong, send them a message below and their finance team will correct it."],
   ["I gave by check or cash. Why isn't it showing yet?", "Offline gifts are reviewed by the organization's finance team before they're added. Once approved, the gift and its receipt appear automatically."],
-  ["Is my card information safe?", "Card details go straight to the payment provider. Kindred only stores the card brand and the last four digits."],
+  ["Is my card information safe?", "Card details go straight to the payment provider. The portal only stores the card brand and the last four digits."],
 ];
 
 export default async function HelpPage({ searchParams }: { searchParams: SearchParams }) {
@@ -40,7 +40,7 @@ export default async function HelpPage({ searchParams }: { searchParams: SearchP
             <div>
               <label htmlFor="organizationId" className="label">To</label>
               <select id="organizationId" name="organizationId" className="input">
-                <option value="">Kindred support</option>
+                <option value="">ICNA Donor Portal support</option>
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>{o.name}</option>
                 ))}

@@ -114,7 +114,7 @@ export default async function HomePage() {
       <section id="organizations" className="scroll-mt-20 border-y border-line bg-canvas">
         <div className="container-page py-16">
           <p className="eyebrow">Member nonprofits</p>
-          <h2 className="mt-2 text-[26px] font-bold">Organizations on Kindred</h2>
+          <h2 className="mt-2 text-[26px] font-bold">Organizations in the portal</h2>
           <p className="mt-2 max-w-2xl text-ink-muted">Each organization runs its own campaigns, receipts and volunteer programs. You keep one account and one giving history across all of them.</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {organizations.map((o) => (

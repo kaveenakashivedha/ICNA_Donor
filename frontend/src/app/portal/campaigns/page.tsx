@@ -13,7 +13,7 @@ export default async function PortalCampaignsPage() {
   const sorted = [...campaigns].sort((a, b) => Number(followed.has(b.organizationId)) - Number(followed.has(a.organizationId)));
   return (
     <>
-      <PageHeader title="Campaigns" description="Appeals and programs from every organization on Kindred. Organizations you follow come first." />
+      <PageHeader title="Campaigns" description="Appeals and programs from every ICNA organization. Organizations you follow come first." />
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {sorted.map((c) => (
           <CampaignCard key={c.id} campaign={c} />

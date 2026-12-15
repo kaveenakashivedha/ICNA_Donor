@@ -80,7 +80,7 @@ export function Logo({ compact = false, light = false, label = "Donor portal" }:
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className={`block text-[17px] font-bold tracking-tight ${light ? "text-white" : "text-ink"}`}>Kindred</span>
+          <span className={`block text-[17px] font-bold tracking-tight ${light ? "text-white" : "text-ink"}`}>ICNA</span>
           <span className={`block text-[11px] ${light ? "text-white/70" : "text-ink-muted"}`}>{label}</span>
         </span>
       )}
