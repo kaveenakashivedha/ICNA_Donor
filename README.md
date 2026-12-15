@@ -52,7 +52,7 @@ Real sign-in uses Microsoft Entra External ID, once ICNA provides the tenant and
 
 ### Payments locally
 
-Stripe works with test keys in `backend/.env`. PayPal stays hidden until `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are set; use a PayPal sandbox app. Every option is explained in `backend/.env.example`.
+Stripe works with test keys in `backend/.env`. PayPal is shown as "Not available yet" until `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET` are set; use a PayPal sandbox app. Every option is explained in `backend/.env.example`.
 
 ## Tests
 

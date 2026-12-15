@@ -12,6 +12,10 @@ const FREQUENCIES = [
   { value: "monthly", label: "Monthly", every: "every month" },
   { value: "annually", label: "Yearly", every: "every year" },
 ];
+const DETAILS: Record<string, string> = {
+  stripe: "Credit or debit card, through Stripe",
+  paypal: "Pay with your PayPal account",
+};
 const VISIBLE = 3; // Shown as buttons, the rest are in the list
 
 function Choice({ label, name, options }: { label: string; name: string; options: string[] }) {
@@ -49,8 +53,10 @@ export function GiveForm({ email, options, methods, defaultAmount, defaultFreque
   const [amount, setAmount] = useState(defaultAmount ?? "");
   const [frequency, setFrequency] = useState(FREQUENCIES.some((f) => f.value === defaultFrequency) ? defaultFrequency! : "");
   const [message, setMessage] = useState("");
-  const [chosen, setChosen] = useState(methods[0]?.id ?? "");
-  const method = frequency ? "" : chosen; // Recurring gifts are always by card
+  const [chosen, setChosen] = useState("");
+  const canUse = (m: PaymentMethod) => m.available && (!frequency || m.recurring);
+  // The donor's choice, or the first one that works for this kind of gift
+  const method = (methods.find((m) => m.id === chosen && canUse(m)) ?? methods.find(canUse))?.id ?? "";
   const paypal = method === "paypal";
 
   return (
@@ -103,23 +109,28 @@ export function GiveForm({ email, options, methods, defaultAmount, defaultFreque
         <textarea id="message" name="message" rows={2} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} className="input" />
       </section>
 
-      {methods.length > 1 && (
-        <section>
-          <h2 className="text-[15px] font-semibold">How would you like to pay?</h2>
-          {frequency ? <p className="text-[13px] text-ink-muted">Recurring gifts are paid by card.</p> : (
-            <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="How would you like to pay?">
-              {methods.map((m) => (
-                <button key={m.id} type="button" aria-pressed={method === m.id} onClick={() => setChosen(m.id)} className={`h-10 rounded-lg border text-[14px] ${method === m.id ? "border-brand-700 bg-brand-50 font-medium text-brand-800" : "border-line hover:bg-mist"}`}>
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <fieldset>
+        <legend className="text-[15px] font-semibold">Payment service</legend>
+        <p className="text-[13px] text-ink-muted">{frequency ? "Recurring gifts are paid by card." : "Choose how you would like to pay."}</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {methods.map((m) => {
+            const usable = canUse(m);
+            const selected = method === m.id;
+            return (
+              <label key={m.id} className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 text-[14px] focus-within:ring-2 focus-within:ring-brand-700 ${selected ? "border-brand-700 bg-brand-50 text-brand-800" : "border-line"} ${usable ? "cursor-pointer hover:bg-mist" : "cursor-not-allowed bg-canvas text-ink-muted"}`}>
+                <input type="radio" name="payment_service" value={m.id} checked={selected} disabled={!usable} onChange={() => setChosen(m.id)} className="h-4 w-4 accent-brand-700" />
+                <span>
+                  <span className="block font-medium">{m.name}</span>
+                  <span className="block text-[12px] text-ink-muted">{!m.available ? "Not available yet" : !usable ? "One-time gifts only" : DETAILS[m.id]}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <input type="hidden" name="gateway" value={method} />
 
-      <button type="submit" disabled={pending} className="btn-primary h-12 w-full">
+      <button type="submit" disabled={pending || !method} className="btn-primary h-12 w-full">
         <Icon name={paypal ? "external" : "card"} size={17} /> {pending ? "Opening secure payment…" : paypal ? "Continue to PayPal" : "Continue to secure payment"}
       </button>
       <p className="text-center text-[12px] text-ink-muted">Secure payment processing by {paypal ? "PayPal" : "Stripe"}. Card details are never stored in this portal.</p>

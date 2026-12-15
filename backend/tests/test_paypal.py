@@ -248,9 +248,15 @@ def test_wrong_amount_is_never_recorded(donor, paypal):
 
 
 def test_choices_follow_what_is_set_up(donor, settings):
-    assert donor.get(f"{API}/methods/").data["results"] == [{"id": "paypal", "name": "PayPal"}]
+    def methods():
+        return donor.get(f"{API}/methods/").data["results"]
+
+    # Every service is listed, so donors see what is coming, but only those set up can be chosen
+    assert [m["name"] for m in methods()] == ["Card", "PayPal", "Moneris", "Zeffy"]
+    assert [m["id"] for m in methods() if m["available"]] == ["paypal"]
+    assert [m["id"] for m in methods() if m["recurring"]] == ["stripe"]
     settings.STRIPE_SECRET_KEY = "sk_test_x"
-    assert [m["name"] for m in donor.get(f"{API}/methods/").data["results"]] == ["Card", "PayPal"]
+    assert [m["id"] for m in methods() if m["available"]] == ["stripe", "paypal"]
     settings.PAYPAL_CLIENT_SECRET = ""
     assert configured_gateways() == ["stripe"]
     refused = donor.post(f"{API}/checkout-session/", {"amount": 500, "gateway": "paypal"}, format="json")

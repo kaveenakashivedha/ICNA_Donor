@@ -40,7 +40,8 @@ export type Payment = {
   project: string;
 };
 
-export type PaymentMethod = { id: string; name: string };
+/** A payment service. Those not set up yet are listed with available: false. */
+export type PaymentMethod = { id: string; name: string; available: boolean; recurring: boolean };
 
 export type DesignationOptions = { donate_to: string[]; donation_type: string[]; project: string[] };
 

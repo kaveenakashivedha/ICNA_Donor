@@ -42,12 +42,24 @@ def gateway_answers():
 
 
 class PaymentMethodsView(APIView):
-    """GET /api/v1/payments/methods/ — the ways a donor can pay. Recurring gifts are always by card."""
+    """
+    GET /api/v1/payments/methods/ — every payment service planned for the portal, and whether donors
+    can use it now. Recurring gifts are always by card.
+    """
 
     permission_classes = [IsDonor]
 
     def get(self, request):
-        return Response({"results": [{"id": name, "name": get_gateway(name).label} for name in configured_gateways()]})
+        ready = configured_gateways()
+        return Response({"results": [
+            {
+                "id": name,
+                "name": GATEWAYS[name].label if name in GATEWAYS else label,
+                "available": name in ready,
+                "recurring": name == Gateway.STRIPE,
+            }
+            for name, label in Gateway.choices
+        ]})
 
 
 class CheckoutSerializer(serializers.Serializer):
