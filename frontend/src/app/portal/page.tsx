@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Empty, Icon, MoreLink, StatusBadge, type IconName } from "~/components/ui";
+import { Empty, Icon, MoreLink, PageHeader, Stat, StatusBadge, type IconName } from "~/components/ui";
 import { apiGet } from "~/lib/api";
 import { accessToken, requireDonor } from "~/lib/auth";
 import { date, money, percent, plural, time } from "~/lib/format";
@@ -9,7 +9,7 @@ import { period } from "~/lib/volunteering";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-// "Give now" is the hero's own button, so it is not repeated here.
+// "Give now" is the button beside the title, so it is not repeated here.
 const SHORTCUTS: { href: string; label: string; hint: string; icon: IconName }[] = [
   { href: "/portal/donations", label: "My donations", hint: "Every gift, by year", icon: "card" },
   { href: "/portal/recurring", label: "Recurring giving", hint: "Change or pause", icon: "repeat" },
@@ -29,11 +29,21 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZ
 export default async function DashboardPage() {
   const donor = await requireDonor();
   const d = await apiGet<Dashboard>("/api/v1/dashboard/", await accessToken());
-  const name = donor.firstName || "friend";
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <Hero d={d} name={name} />
+      <div>
+        <PageHeader
+          title={`Welcome, ${donor.firstName || "friend"}!`}
+          description="Thank you for making a difference in the lives of so many."
+          actions={<Link href="/portal/give" className="btn-primary"><Icon name="heart" size={16} /> Give now</Link>}
+        />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Stat label="Giving this year" icon="trend" value={money(d.giving_current_year_cents)} sub={`${d.year} total`} href={`/portal/donations?year=${d.year}`} linkLabel="View details" />
+          <Stat label="Giving last year" icon="calendar" value={money(d.giving_prior_year_cents)} sub={`${d.year - 1} total`} href={`/portal/donations?year=${d.year - 1}`} linkLabel="View details" />
+          <Stat label="Recurring giving" icon="repeat" value={<>{money(d.recurring.monthly_cents)} <span className="text-[14px] font-medium text-ink-muted">a month</span></>} sub={plural(d.recurring.active, "active gift")} href={d.recurring.active ? "/portal/recurring" : "/portal/give?frequency=monthly"} linkLabel={d.recurring.active ? "Manage" : "Set up"} />
+        </div>
+      </div>
 
       <nav aria-label="Shortcuts" className="-mx-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-4 pb-1 sm:-mx-6 sm:px-6 xl:mx-0 xl:overflow-visible xl:px-0 xl:pb-0">
         <ul className="flex gap-3 xl:grid xl:grid-cols-5">
@@ -122,72 +132,6 @@ export default async function DashboardPage() {
         </section>
       </div>
     </div>
-  );
-}
-
-function Hero({ d, name }: { d: Dashboard; name: string }) {
-  const given = d.giving_current_year_cents;
-  const last = d.giving_prior_year_cents;
-  const monthly = d.recurring.active > 0;
-  return (
-    <section className="relative overflow-hidden rounded-2xl bg-brand-900 text-white shadow-lift">
-      {/* A quiet echo of the logo's heart, cropped by the panel edge */}
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute -right-16 -top-10 h-80 w-80 text-white/[0.05] sm:-right-10 sm:h-96 sm:w-96" fill="currentColor">
-        <path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z" />
-      </svg>
-
-      <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-10">
-        <div className="min-w-0">
-          <p className="text-[15px] text-brand-100">Welcome back, {name}.</p>
-          <h1 className="mt-3 max-w-[18ch] text-[30px] font-bold leading-[1.1] tracking-[-0.025em] text-white sm:text-[40px] lg:text-[46px]">
-            {given > 0 ? (
-              <>
-                You've given <span className="num whitespace-nowrap">{money(given)}</span> so far in {d.year}.
-              </>
-            ) : (
-              <>Your {d.year} giving starts with one gift.</>
-            )}
-          </h1>
-          <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-[14px]">
-            <div>
-              <dt className="text-brand-200">In {d.year - 1}</dt>
-              <dd className="num mt-0.5 text-[17px] font-semibold">
-                <Link href={`/portal/donations?year=${d.year - 1}`} className="rounded hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">{money(last)}</Link>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-brand-200">Monthly giving</dt>
-              <dd className="mt-0.5 text-[17px] font-semibold">
-                {monthly ? (
-                  <Link href="/portal/recurring" className="rounded hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
-                    <span className="num">{money(d.recurring.monthly_cents)}</span>
-                    <span className="text-[14px] font-normal text-brand-100"> from {plural(d.recurring.active, "plan")}</span>
-                  </Link>
-                ) : (
-                  <span className="text-[14px] font-normal text-brand-100">None set up</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-stretch">
-          <Link href="/portal/give" className="btn h-11 bg-white px-6 text-[15px] font-semibold text-brand-900 hover:bg-brand-50 focus-visible:ring-white/70 focus-visible:ring-offset-brand-900">
-            <Icon name="heart" size={17} strokeWidth={2} /> {given > 0 ? "Give now" : "Make your first gift"}
-          </Link>
-          {!monthly && (
-            <Link href="/portal/give?frequency=monthly" className="btn h-11 border border-white/25 px-6 text-white hover:bg-white/10 focus-visible:ring-white/70 focus-visible:ring-offset-brand-900">
-              <Icon name="repeat" size={16} /> Give monthly
-            </Link>
-          )}
-          {monthly && (
-            <Link href={`/portal/donations?year=${d.year}`} className="btn h-11 border border-white/25 px-6 text-white hover:bg-white/10 focus-visible:ring-white/70 focus-visible:ring-offset-brand-900">
-              <Icon name="card" size={16} /> See {d.year} gifts
-            </Link>
-          )}
-        </div>
-      </div>
-    </section>
   );
 }
 
