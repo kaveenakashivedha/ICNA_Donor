@@ -4,7 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { saveMyOfflineAction, saveReviewAction } from "~/actions/offline";
 import { Field, Flash, Select } from "~/components/ui";
 import type { DesignationOptions } from "~/lib/giving";
-import { OFFLINE_METHOD, PLEDGE_FREQUENCY, type Kind, type OfflineRecord } from "~/lib/offline";
+import { OFFLINE_METHOD, PLEDGE_FREQUENCY, type Kind, type OfflineRecord, type OfflineStart } from "~/lib/offline";
 
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 
@@ -13,12 +13,14 @@ type Props = {
   today: string;
   /** The record being edited, if any */
   record?: OfflineRecord;
+  /** What to fill in when the donor comes from the donation form */
+  start?: OfflineStart;
   /** Set when Finance records giving for someone */
   donorId?: string;
   staff?: boolean;
 };
 
-export function OfflineForm({ options, today, record, donorId, staff = false }: Props) {
+export function OfflineForm({ options, today, record, start, donorId, staff = false }: Props) {
   const [state, action, pending] = useActionState(staff ? saveReviewAction : saveMyOfflineAction, {});
   const [kind, setKind] = useState<Kind>(record?.kind ?? "gifts");
   const [proofError, setProofError] = useState("");
@@ -39,7 +41,7 @@ export function OfflineForm({ options, today, record, donorId, staff = false }: 
     return saved && !options[name].includes(saved) ? [saved, ...options[name]] : options[name];
   };
   const designation = (name: keyof DesignationOptions, label: string) => (
-    <Select label={label} name={name} defaultValue={record?.[name] ?? ""}>
+    <Select label={label} name={name} defaultValue={record?.[name] ?? (start && options[name].includes(start[name]) ? start[name] : "")}>
       <option value="">Not specified</option>
       {choices(name).map((o) => <option key={o}>{o}</option>)}
     </Select>
@@ -59,11 +61,11 @@ export function OfflineForm({ options, today, record, donorId, staff = false }: 
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={kind === "gifts" ? "Donation amount (CAD)" : "Pledge amount (CAD)"} name="amount" inputMode="decimal" required pattern="[0-9,]+(\.[0-9]{1,2})?" title="An amount such as 25 or 25.50" placeholder="0.00" defaultValue={record ? (record.amount_cents / 100).toFixed(2) : ""} />
+        <Field label={kind === "gifts" ? "Donation amount (CAD)" : "Pledge amount (CAD)"} name="amount" inputMode="decimal" required pattern="[0-9,]+(\.[0-9]{1,2})?" title="An amount such as 25 or 25.50" placeholder="0.00" defaultValue={record ? (record.amount_cents / 100).toFixed(2) : start?.amount} />
         {kind === "gifts" ? (
           <>
             <Field label="Payment date" name="received_date" type="date" required min="2000-01-01" max={today} defaultValue={gift?.received_date ?? today} />
-            <Select label="Payment method" name="method" required defaultValue={gift?.method ?? ""}>
+            <Select label="Payment method" name="method" required defaultValue={gift?.method ?? start?.method ?? ""}>
               <option value="" disabled>Choose payment method</option>
               {Object.entries(OFFLINE_METHOD).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
@@ -104,7 +106,7 @@ export function OfflineForm({ options, today, record, donorId, staff = false }: 
 
       <div>
         <label htmlFor="message" className="label">Optional message</label>
-        <textarea id="message" name="message" rows={2} maxLength={1000} defaultValue={record?.message} className="input" />
+        <textarea id="message" name="message" rows={2} maxLength={1000} defaultValue={record?.message ?? start?.message} className="input" />
       </div>
 
       {staff && !record && (

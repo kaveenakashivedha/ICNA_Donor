@@ -54,7 +54,7 @@ class PaymentMethodsView(APIView):
         return Response({"results": [
             {
                 "id": name,
-                "name": GATEWAYS[name].label if name in GATEWAYS else label,
+                "name": label,
                 "available": name in ready,
                 "recurring": name == Gateway.STRIPE,
             }

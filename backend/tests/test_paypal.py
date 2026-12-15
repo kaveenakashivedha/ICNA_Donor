@@ -252,7 +252,7 @@ def test_choices_follow_what_is_set_up(donor, settings):
         return donor.get(f"{API}/methods/").data["results"]
 
     # Every service is listed, so donors see what is coming, but only those set up can be chosen
-    assert [m["name"] for m in methods()] == ["Card", "PayPal", "Moneris", "Zeffy"]
+    assert [m["name"] for m in methods()] == ["Stripe", "PayPal", "Moneris", "Zeffy"]
     assert [m["id"] for m in methods() if m["available"]] == ["paypal"]
     assert [m["id"] for m in methods() if m["recurring"]] == ["stripe"]
     settings.STRIPE_SECRET_KEY = "sk_test_x"

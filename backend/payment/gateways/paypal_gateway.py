@@ -75,7 +75,6 @@ def link(obj, *names):
 
 
 class PayPalGateway:
-    label = "PayPal"
     ledger_delay = timedelta(hours=6)  # PayPal's ledger runs a few hours behind
 
     def __init__(self):

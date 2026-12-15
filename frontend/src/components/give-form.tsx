@@ -2,8 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { giveAction } from "~/actions/give";
-import { Flash, Icon } from "~/components/ui";
+import { Flash, Icon, type IconName } from "~/components/ui";
 import type { DesignationOptions, PaymentMethod } from "~/lib/giving";
+import { GIVE_OFFLINE, OFFLINE_METHOD } from "~/lib/offline";
 
 const PRESETS = ["25", "50", "100", "250"];
 const FREQUENCIES = [
@@ -12,10 +13,15 @@ const FREQUENCIES = [
   { value: "monthly", label: "Monthly", every: "every month" },
   { value: "annually", label: "Yearly", every: "every year" },
 ];
-const DETAILS: Record<string, string> = {
-  stripe: "Credit or debit card, through Stripe",
-  paypal: "Pay with your PayPal account",
-};
+// In the order donors see them. E-Transfer and bank deposit happen at the donor's own bank.
+const SERVICES: { id: string; name: string; icon: IconName }[] = [
+  { id: "stripe", name: "Stripe", icon: "card" },
+  { id: "moneris", name: "Moneris", icon: "bank" },
+  { id: "zeffy", name: "Zeffy", icon: "wallet" },
+  { id: "paypal", name: "PayPal", icon: "wallet" },
+  { id: "e_transfer", name: "E-Transfer", icon: "mail" },
+  { id: "bank_deposit", name: "Bank deposit", icon: "building" },
+];
 const VISIBLE = 3; // Shown as buttons, the rest are in the list
 
 function Choice({ label, name, options }: { label: string; name: string; options: string[] }) {
@@ -54,9 +60,16 @@ export function GiveForm({ email, options, methods, defaultAmount, defaultFreque
   const [frequency, setFrequency] = useState(FREQUENCIES.some((f) => f.value === defaultFrequency) ? defaultFrequency! : "");
   const [message, setMessage] = useState("");
   const [chosen, setChosen] = useState("");
-  const canUse = (m: PaymentMethod) => m.available && (!frequency || m.recurring);
-  // The donor's choice, or the first one that works for this kind of gift
-  const method = (methods.find((m) => m.id === chosen && canUse(m)) ?? methods.find(canUse))?.id ?? "";
+  // Why a service cannot be chosen, or "" when it can
+  const blocked = (id: string) => {
+    if (GIVE_OFFLINE.includes(id)) return frequency ? "One-time only" : "";
+    const service = methods.find((m) => m.id === id);
+    if (!service?.available) return "Not available yet";
+    return frequency && !service.recurring ? "One-time only" : "";
+  };
+  // The donor's choice, or the first service that works for this kind of gift
+  const method = (SERVICES.find((s) => s.id === chosen && !blocked(s.id)) ?? SERVICES.find((s) => !blocked(s.id)))?.id ?? "";
+  const offline = GIVE_OFFLINE.includes(method) ? OFFLINE_METHOD[method].replace("Bank", "bank") : "";
   const paypal = method === "paypal";
 
   return (
@@ -109,31 +122,33 @@ export function GiveForm({ email, options, methods, defaultAmount, defaultFreque
         <textarea id="message" name="message" rows={2} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} className="input" />
       </section>
 
-      <fieldset>
-        <legend className="text-[15px] font-semibold">Payment service</legend>
-        <p className="text-[13px] text-ink-muted">{frequency ? "Recurring gifts are paid by card." : "Choose how you would like to pay."}</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {methods.map((m) => {
-            const usable = canUse(m);
-            const selected = method === m.id;
+      <section role="radiogroup" aria-labelledby="services-title" className="rounded-xl border border-line bg-canvas p-4">
+        <h2 id="services-title" className="text-[15px] font-semibold">Payment services</h2>
+        <p className="text-[13px] text-ink-muted">{frequency ? "Recurring gifts are paid by card, through Stripe." : "Choose a service to complete your donation."}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {SERVICES.map((s) => {
+            const reason = blocked(s.id);
+            const selected = method === s.id;
             return (
-              <label key={m.id} className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 text-[14px] focus-within:ring-2 focus-within:ring-brand-700 ${selected ? "border-brand-700 bg-brand-50 text-brand-800" : "border-line"} ${usable ? "cursor-pointer hover:bg-mist" : "cursor-not-allowed bg-canvas text-ink-muted"}`}>
-                <input type="radio" name="payment_service" value={m.id} checked={selected} disabled={!usable} onChange={() => setChosen(m.id)} className="h-4 w-4 accent-brand-700" />
-                <span>
-                  <span className="block font-medium">{m.name}</span>
-                  <span className="block text-[12px] text-ink-muted">{!m.available ? "Not available yet" : !usable ? "One-time gifts only" : DETAILS[m.id]}</span>
+              <label key={s.id} className={`flex h-14 items-center gap-2 rounded-lg border px-2.5 text-[14px] font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-700 ${selected ? "border-brand-700 bg-brand-50 text-brand-800" : reason ? "cursor-not-allowed border-line text-ink-muted" : "cursor-pointer border-line bg-white hover:bg-mist"}`}>
+                <input type="radio" name="payment_service" value={s.id} checked={selected} disabled={!!reason} onChange={() => setChosen(s.id)} className="sr-only" />
+                <Icon name={s.icon} size={18} />
+                <span className="leading-tight">
+                  {s.name.replace("-", "\u2011")}{/* Keeps E-Transfer on one line */}
+                  {reason && <span className="block text-[11px] font-normal">{reason}</span>}
                 </span>
               </label>
             );
           })}
         </div>
-      </fieldset>
+        {offline && <p className="mt-3 text-[13px] text-ink-muted">You make the {offline} through your own bank. Next, you record it here so Finance can confirm it.</p>}
+      </section>
       <input type="hidden" name="gateway" value={method} />
 
       <button type="submit" disabled={pending || !method} className="btn-primary h-12 w-full">
-        <Icon name={paypal ? "external" : "card"} size={17} /> {pending ? "Opening secure payment…" : paypal ? "Continue to PayPal" : "Continue to secure payment"}
+        <Icon name={offline ? "file" : paypal ? "external" : "card"} size={17} /> {pending ? (offline ? "Opening…" : "Opening secure payment…") : offline ? `Continue to record your ${offline}` : paypal ? "Continue to PayPal" : "Continue to secure payment"}
       </button>
-      <p className="text-center text-[12px] text-ink-muted">Secure payment processing by {paypal ? "PayPal" : "Stripe"}. Card details are never stored in this portal.</p>
+      <p className="text-center text-[12px] text-ink-muted">{offline ? "No money is taken in this portal for this kind of gift." : `Secure payment processing by ${paypal ? "PayPal" : "Stripe"}. Card details are never stored in this portal.`}</p>
     </form>
   );
 }

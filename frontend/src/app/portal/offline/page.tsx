@@ -8,7 +8,7 @@ import { apiGet } from "~/lib/api";
 import { accessToken, requireDonor } from "~/lib/auth";
 import { param, qs, type SearchParams } from "~/lib/form";
 import type { DesignationOptions } from "~/lib/giving";
-import { DONOR_CAN_CHANGE, OFFLINE_PAGE_SIZE, today, type OfflinePage, type OfflineRecord } from "~/lib/offline";
+import { DONOR_CAN_CHANGE, GIVE_OFFLINE, OFFLINE_METHOD, OFFLINE_PAGE_SIZE, today, type OfflinePage, type OfflineRecord } from "~/lib/offline";
 
 export const metadata: Metadata = { title: "Offline donations & pledges" };
 
@@ -53,12 +53,29 @@ export default async function OfflinePage({ searchParams }: { searchParams: Sear
     list("pledges"),
   ]);
 
+  const method = param(sp, "method") ?? "";
+  const start = GIVE_OFFLINE.includes(method)
+    ? {
+        method,
+        amount: param(sp, "amount") ?? "",
+        donate_to: param(sp, "donate_to") ?? "",
+        donation_type: param(sp, "donation_type") ?? "",
+        project: param(sp, "project") ?? "",
+        message: param(sp, "message") ?? "",
+      }
+    : undefined;
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Offline donations & pledges" description="Keep a record of cash, cheque, e-transfer, bank deposit or pay-later giving. These records are not tax eligible until Finance confirms them." />
       <Flash ok={param(sp, "ok")} error={param(sp, "error")} />
+      {start && (
+        <p className="mb-4 rounded-lg border border-line bg-brand-50 p-4 text-[14px]">
+          Make the {OFFLINE_METHOD[method].replace("Bank", "bank")} through your own bank, then add the payment reference below and submit. No money is taken here. Finance confirms your gift once it arrives.
+        </p>
+      )}
       {/* The key empties the form once a record is saved, so it is not sent twice */}
-      <OfflineForm key={`${gifts.count}-${pledges.count}`} options={options} today={today()} />
+      <OfflineForm key={`${gifts.count}-${pledges.count}`} options={options} today={today()} start={start} />
       {gifts.results.length > 0 && <section className="mt-8"><CardHeader title="Your offline donations" icon="file" /><Records records={gifts.results} /></section>}
       {pledges.results.length > 0 && <section className="mt-8"><CardHeader title="Your pledges" icon="repeat" /><Records records={pledges.results} /></section>}
       <Pager page={page} pages={Math.ceil(Math.max(gifts.count, pledges.count) / OFFLINE_PAGE_SIZE)} hrefFor={(p) => `/portal/offline${qs({ page: p })}`} />

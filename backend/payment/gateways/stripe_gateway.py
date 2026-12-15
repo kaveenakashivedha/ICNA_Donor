@@ -72,7 +72,6 @@ def own_id(obj, name):
 
 
 class StripeGateway:
-    label = "Card"
     ledger_delay = timedelta(hours=1)
 
     def is_configured(self):

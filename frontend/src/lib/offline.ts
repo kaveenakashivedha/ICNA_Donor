@@ -52,6 +52,12 @@ export const OFFLINE_METHOD: Record<string, string> = {
   other: "Other",
 };
 
+/** The offline methods donors can pick on the donation form */
+export const GIVE_OFFLINE = ["e_transfer", "bank_deposit"];
+
+/** What the donor already filled in on the donation form */
+export type OfflineStart = { method: string; amount: string; donate_to: string; donation_type: string; project: string; message: string };
+
 export const PLEDGE_FREQUENCY: Record<string, string> = {
   once: "Once",
   weekly: "Weekly",
