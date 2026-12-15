@@ -6,7 +6,6 @@ import { apiGet } from "~/lib/api";
 import { FINANCE, accessToken, requireStaff } from "~/lib/auth";
 import { param, type SearchParams } from "~/lib/form";
 import { plural } from "~/lib/format";
-import type { DesignationOptions } from "~/lib/giving";
 import type { Issuer } from "~/lib/receipts";
 
 export const metadata: Metadata = { title: "Receipt issuers" };
@@ -14,11 +13,7 @@ export const metadata: Metadata = { title: "Receipt issuers" };
 export default async function IssuersPage({ searchParams }: { searchParams: SearchParams }) {
   await requireStaff(FINANCE);
   const sp = await searchParams;
-  const token = await accessToken();
-  const [{ results: issuers }, options] = await Promise.all([
-    apiGet<{ results: Issuer[] }>("/api/v1/receipts/issuers/", token),
-    apiGet<DesignationOptions>("/api/v1/donations/options/", token),
-  ]);
+  const { results: issuers, choices } = await apiGet<{ results: Issuer[]; choices: string[] }>("/api/v1/receipts/issuers/", await accessToken());
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -31,12 +26,12 @@ export default async function IssuersPage({ searchParams }: { searchParams: Sear
               <span className="font-semibold">{i.legal_name}</span> {!i.is_active && <Badge>Not in use</Badge>}
               <span className="mt-1 block text-[13px] text-ink-muted">{i.registration_number} · {i.covers.length ? i.covers.join(", ") : "Everything no other issuer covers"} · {plural(i.receipt_count, "receipt")}</span>
             </summary>
-            <IssuerForm issuer={i} choices={options.donate_to} />
+            <IssuerForm issuer={i} choices={[...choices, ...i.covers.filter((c) => !choices.includes(c))]} />
           </details>
         ))}
         <details key={`new-${issuers.length}`} className="card card-pad" open={!issuers.length}>
           <summary className="cursor-pointer font-semibold">Add an issuer</summary>
-          <IssuerForm choices={options.donate_to} />
+          <IssuerForm choices={choices} />
         </details>
       </div>
     </div>
@@ -66,7 +61,7 @@ function IssuerForm({ issuer, choices }: { issuer?: Issuer; choices: string[] })
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
             {choices.map((c) => <label key={c} className="flex items-center gap-2"><input type="checkbox" name="covers" value={c} defaultChecked={issuer?.covers.includes(c)} className="accent-brand-700" /> {c}</label>)}
           </div>
-          <p className="hint">Choose none to cover everything that no other issuer covers.</p>
+          <p className="hint">Choose none to cover everything that no other issuer covers. Earlier names stay listed, because gifts made under them still need receipts.</p>
         </fieldset>
         <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" name="is_active" defaultChecked={issuer?.is_active ?? true} className="accent-brand-700" /> In use</label>
       </div>

@@ -43,7 +43,17 @@ export type Payment = {
 /** A payment service. Those not set up yet are listed with available: false. */
 export type PaymentMethod = { id: string; name: string; available: boolean; recurring: boolean };
 
+/** One donation preference list, as Portal administrators edit it. Hidden choices are included. */
+export type PreferenceList = {
+  field: "donate_to" | "donation_type" | "project";
+  label: string;
+  options: { id: string; name: string; is_active: boolean }[];
+};
+
 export type DesignationOptions = { donate_to: string[]; donation_type: string[]; project: string[] };
+
+/** How many choices the donation form shows as buttons. The rest are under "More options". */
+export const QUICK_CHOICES = 3;
 
 /** The most specific thing we know about where a gift went. */
 export function giftName(d: { donate_to: string; donation_type: string; project: string }) {

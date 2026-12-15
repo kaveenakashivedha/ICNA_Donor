@@ -18,7 +18,7 @@ from core.permissions import IsDonor, IsFinanceAdmin
 from core.services import contacts
 from donation import receipts
 from donation.models import Donation, ReceiptBatch, ReceiptIssuer, TaxReceipt
-from donation.options import DESIGNATION_OPTIONS
+from donation.options import Field, every_name
 from donation.services import cents, serialize_donation
 
 Status = TaxReceipt.ReceiptStatus
@@ -279,9 +279,7 @@ class BatchListView(FinanceReceiptView):
 
 
 class IssuerSerializer(serializers.ModelSerializer):
-    covers = serializers.ListField(
-        child=serializers.ChoiceField(choices=DESIGNATION_OPTIONS["donate_to"]), required=False, default=list
-    )
+    covers = serializers.ListField(child=serializers.CharField(), required=False, default=list)
 
     class Meta:
         model = ReceiptIssuer
@@ -293,6 +291,13 @@ class IssuerSerializer(serializers.ModelSerializer):
             name: {"required": True, "allow_blank": False}
             for name in ("place_of_issue", "signatory_name", "receipt_prefix")
         }
+
+    def validate_covers(self, value):
+        # Hidden choices and earlier names stay valid: gifts already made still need receipts
+        allowed = {*every_name(Field.DONATE_TO), *getattr(self.instance, "covers", [])}
+        if not set(value) <= allowed:
+            raise ValidationError("Choose from the listed options.")
+        return value
 
     def validate(self, data):
         if data.get("is_active", True):
@@ -312,7 +317,7 @@ class IssuerListView(FinanceReceiptView):
         issuers = ReceiptIssuer.objects.annotate(receipt_count=Count("receipts"))
         return Response({"results": [
             {**IssuerSerializer(i).data, "receipt_count": i.receipt_count} for i in issuers
-        ]})
+        ], "choices": every_name(Field.DONATE_TO)})
 
     def post(self, request):
         return self.save(request, None, "added", status.HTTP_201_CREATED)

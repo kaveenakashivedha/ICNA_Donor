@@ -4,6 +4,7 @@ from django.core.files.storage import storages
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 
 from drp.outbox import AbstractOutboxEvent
 
@@ -50,6 +51,34 @@ class GiftDesignation(models.Model):
 
     class Meta:
         abstract = True
+
+
+class DesignationOption(models.Model):
+    """One choice in a donation preference list. Gifts keep the name as text, so a change here never alters them."""
+
+    class Field(models.TextChoices):
+        DONATE_TO = "donate_to", "Donate to"
+        DONATION_TYPE = "donation_type", "Donation type"
+        PROJECT = "project", "Project"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    field = models.CharField(max_length=20, choices=Field.choices)
+    name = models.CharField(max_length=80)
+    position = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)  # Hidden choices stay, because gifts and receipts may use them
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        app_label = "donation"
+        ordering = ["field", "position", "created_at"]
+        constraints = [
+            models.UniqueConstraint("field", Lower("name"), name="designation_option_unique_name"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_field_display()}: {self.name}"
 
 
 def donor_required(name):

@@ -31,6 +31,7 @@ export const WORKSPACES: (NavGroup & { roles: Role[] })[] = [
     items: [
       { href: "/staff/organizations", label: "Organizations", icon: "building" },
       { href: "/staff/campaigns", label: "Campaigns", icon: "megaphone" },
+      { href: "/staff/preferences", label: "Donation preferences", icon: "settings" },
       { href: "/staff/matching", label: "Donor matching", icon: "merge" },
       { href: "/staff/team", label: "Users & roles", icon: "shield" },
       { href: "/staff/templates", label: "Email wording", icon: "file" },

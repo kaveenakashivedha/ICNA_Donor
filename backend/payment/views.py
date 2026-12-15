@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.permissions import IsDonor
-from donation.options import DESIGNATION_OPTIONS
+from donation.options import current_options
 from payment import recurring
 from payment.gateways import (
     GATEWAYS,
@@ -71,7 +71,7 @@ class CheckoutSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
 
     def validate(self, data):
-        for field, options in DESIGNATION_OPTIONS.items():
+        for field, options in current_options().items():
             if data[field] and data[field] not in options:
                 raise serializers.ValidationError({field: "Choose one of the listed options."})
         return data

@@ -18,7 +18,7 @@ from core.permissions import IsDonor, IsFinanceAdmin
 from core.views.donor import find_donor
 from donation import offline
 from donation.models import OfflineGiving, OfflinePledge, ReviewStatus
-from donation.options import DESIGNATION_OPTIONS
+from donation.options import current_options
 
 MAX_PROOF_BYTES = 10 * 1024 * 1024
 # The first bytes of each allowed type. A file's name and stated type prove nothing.
@@ -33,7 +33,7 @@ class OfflineSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
 
     def validate(self, data):
-        for field, options in DESIGNATION_OPTIONS.items():
+        for field, options in current_options().items():
             # Keep a saved choice valid even if it later leaves the list
             if data[field] and data[field] not in options and data[field] != getattr(self.instance, field, None):
                 raise ValidationError({"detail": "Choose one of the listed options."})

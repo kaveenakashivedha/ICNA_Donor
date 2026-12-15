@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from core.permissions import IsDonor, IsFinanceAdmin
 from donation.models import Donation
-from donation.options import DESIGNATION_OPTIONS
+from donation.options import current_options
 from donation.services import COUNTED, all_donations, cents, donor_donations, giving_summary, serialize_donation
 
 
@@ -74,4 +74,4 @@ class DesignationOptionsView(APIView):
     """GET /api/v1/donations/options/ — choices for the donation form."""
 
     def get(self, request):
-        return Response(DESIGNATION_OPTIONS)
+        return Response(current_options())

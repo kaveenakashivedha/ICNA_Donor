@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { giveAction } from "~/actions/give";
 import { Flash, Icon, type IconName } from "~/components/ui";
-import type { DesignationOptions, PaymentMethod } from "~/lib/giving";
+import { QUICK_CHOICES, type DesignationOptions, type PaymentMethod } from "~/lib/giving";
 import { GIVE_OFFLINE, OFFLINE_METHOD } from "~/lib/offline";
 
 const PRESETS = ["25", "50", "100", "250"];
@@ -22,17 +22,17 @@ const SERVICES: { id: string; name: string; icon: IconName }[] = [
   { id: "e_transfer", name: "E-Transfer", icon: "mail" },
   { id: "bank_deposit", name: "Bank deposit", icon: "building" },
 ];
-const VISIBLE = 3; // Shown as buttons, the rest are in the list
 
 function Choice({ label, name, options }: { label: string; name: string; options: string[] }) {
   const [value, setValue] = useState("");
-  const rest = options.slice(VISIBLE);
+  const rest = options.slice(QUICK_CHOICES);
+  if (!options.length) return null; // Every choice is hidden
   return (
     <fieldset className="rounded-lg border border-line p-3">
       <legend className="px-1 text-[13px] font-medium">{label}</legend>
       <input type="hidden" name={name} value={value} />
       <div className="space-y-2">
-        {options.slice(0, VISIBLE).map((o) => (
+        {options.slice(0, QUICK_CHOICES).map((o) => (
           <button
             key={o}
             type="button"
