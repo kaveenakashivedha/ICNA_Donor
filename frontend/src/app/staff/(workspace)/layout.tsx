@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signOutAction } from "~/actions/auth";
+import { Menu } from "~/components/menu";
 import { MobileNav, Sidebar, type NavGroup } from "~/components/side-nav";
 import { Avatar, Icon, Logo } from "~/components/ui";
 import { hasRole, requireStaff } from "~/lib/auth";
@@ -41,23 +42,24 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             <Link href="/" className="btn-ghost btn-sm hidden sm:inline-flex">
               <Icon name="external" size={15} /> Public site
             </Link>
-            <details className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-mist [&::-webkit-details-marker]:hidden">
-                <Avatar name={staff.name} size={32} />
-                <span className="hidden text-left sm:block">
-                  <span className="block text-[13px] font-medium leading-tight">{staff.name}</span>
-                  <span className="block text-[11px] text-ink-muted">{roles}</span>
-                </span>
-              </summary>
-              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-line bg-white p-1.5 shadow-lift">
-                <p className="truncate px-3 py-2 text-[12px] text-ink-muted">{staff.email}</p>
-                <form action={signOutAction}>
-                  <button type="submit" className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
-                    <Icon name="logout" size={15} /> Sign out
-                  </button>
-                </form>
-              </div>
-            </details>
+            <Menu
+              summary={
+                <>
+                  <Avatar name={staff.name} size={32} />
+                  <span className="hidden text-left sm:block">
+                    <span className="block text-[13px] font-medium leading-tight">{staff.name}</span>
+                    <span className="block text-[11px] text-ink-muted">{roles}</span>
+                  </span>
+                </>
+              }
+            >
+              <p className="truncate px-3 py-2 text-[12px] text-ink-muted">{staff.email}</p>
+              <form action={signOutAction}>
+                <button type="submit" className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
+                  <Icon name="logout" size={15} /> Sign out
+                </button>
+              </form>
+            </Menu>
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>

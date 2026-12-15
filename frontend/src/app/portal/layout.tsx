@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signOutAction } from "~/actions/auth";
+import { Menu } from "~/components/menu";
 import { MobileNav, Sidebar, type NavGroup } from "~/components/side-nav";
 import { Avatar, Icon, Logo } from "~/components/ui";
 import { getStaff, requireDonor } from "~/lib/auth";
@@ -80,24 +81,25 @@ export default async function PortalLayout({ children }: { children: React.React
             <Link href="/portal/help" className="btn-ghost btn-sm hidden sm:inline-flex">
               <Icon name="help" size={17} /> Help
             </Link>
-            <details className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-mist [&::-webkit-details-marker]:hidden">
-                <Avatar name={donor.name} size={32} />
-                <span className="hidden max-w-[160px] truncate text-[14px] font-medium sm:block">{donor.firstName || "Account"}</span>
-                <Icon name="chevronRight" size={14} className="hidden rotate-90 text-ink-muted sm:block" />
-              </summary>
-              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-line bg-white p-1.5 shadow-lift">
-                <p className="truncate px-3 py-2 text-[12px] text-ink-muted">{donor.email}</p>
-                <Link href="/portal/profile" className="flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
-                  <Icon name="user" size={15} /> Profile & settings
-                </Link>
-                <form action={signOutAction}>
-                  <button type="submit" className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
-                    <Icon name="logout" size={15} /> Sign out
-                  </button>
-                </form>
-              </div>
-            </details>
+            <Menu
+              summary={
+                <>
+                  <Avatar name={donor.name} size={32} />
+                  <span className="hidden max-w-[160px] truncate text-[14px] font-medium sm:block">{donor.firstName || "Account"}</span>
+                  <Icon name="chevronRight" size={14} className="hidden rotate-90 text-ink-muted sm:block" />
+                </>
+              }
+            >
+              <p className="truncate px-3 py-2 text-[12px] text-ink-muted">{donor.email}</p>
+              <Link href="/portal/profile" className="flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
+                <Icon name="user" size={15} /> Profile & settings
+              </Link>
+              <form action={signOutAction}>
+                <button type="submit" className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] hover:bg-mist">
+                  <Icon name="logout" size={15} /> Sign out
+                </button>
+              </form>
+            </Menu>
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>
