@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { signOutAction } from "~/actions/auth";
-import { MobileNav, SideNav, type NavGroup } from "~/components/side-nav";
+import { MobileNav, Sidebar, type NavGroup } from "~/components/side-nav";
 import { Avatar, Icon, Logo } from "~/components/ui";
 import { getStaff, requireDonor } from "~/lib/auth";
 
@@ -13,7 +13,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   const groups: NavGroup[] = [
     {
-      title: "Primary",
+      title: "Giving",
       items: [
         { href: "/portal", label: "Dashboard", icon: "home" },
         { href: "/portal/give", label: "Give now", icon: "heart" },
@@ -24,7 +24,7 @@ export default async function PortalLayout({ children }: { children: React.React
       ],
     },
     {
-      title: "Engage",
+      title: "Get involved",
       items: [
         { href: "/portal/campaigns", label: "Campaigns", icon: "megaphone" },
         { href: "/portal/impact", label: "Impact", icon: "leaf" },
@@ -43,28 +43,27 @@ export default async function PortalLayout({ children }: { children: React.React
     },
   ];
 
+  const brand = (
+    <Link href="/portal" aria-label="Dashboard" className="rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50">
+      <Logo />
+    </Link>
+  );
+  const note = (
+    <div className="flex gap-3 rounded-lg bg-brand-50 px-3 py-2.5 [@media(max-height:760px)]:hidden">
+      <Icon name="heart" size={16} className="mt-0.5 text-brand-700" />
+      <p className="text-[12.5px] leading-snug text-brand-900">
+        <span className="block font-semibold">Your generosity creates change.</span> Thank you for giving through ICNA.
+      </p>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-canvas">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-white lg:flex">
-        <div className="flex h-16 items-center px-5">
-          <Link href="/portal" aria-label="Dashboard">
-            <Logo />
-          </Link>
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-4">
-          <SideNav groups={groups} root="/portal" />
-        </div>
-        <div className="m-3 rounded-xl bg-brand-50 p-4">
-          <p className="flex items-center gap-2 text-[13px] font-semibold text-brand-900">
-            <Icon name="heart" size={16} className="text-brand-700" /> Your generosity creates change.
-          </p>
-          <p className="mt-1 text-[12px] text-brand-800/80">Thank you for giving through ICNA.</p>
-        </div>
-      </aside>
+      <Sidebar groups={groups} root="/portal" brand={brand} footer={note} />
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6">
-          <MobileNav groups={groups} root="/portal" />
+          <MobileNav groups={groups} root="/portal" brand={brand} footer={note} />
           <Link href="/portal" className="lg:hidden" aria-label="Dashboard">
             <Logo compact />
           </Link>

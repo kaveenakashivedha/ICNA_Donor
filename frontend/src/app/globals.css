@@ -16,6 +16,35 @@
   ::selection {
     @apply bg-brand-100 text-brand-900;
   }
+
+  /* Thin, green-grey scrollbars everywhere. Chrome, Edge and Firefox read the two
+     standard properties; Safari reads the -webkit- rules. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c3cfc8 transparent;
+  }
+  *:hover {
+    scrollbar-color: #9fb3a7 transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: #c3cfc8;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #8ea596;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 @layer components {
@@ -90,6 +119,43 @@
   }
   .num {
     font-variant-numeric: tabular-nums;
+  }
+  /* Sidebars: a 4px bar that stays hidden until the pointer is over the panel.
+     Chrome ignores the -webkit- rules unless both standard properties are "auto". */
+  .scroll-thin {
+    --thumb: #c3cfc8;
+    scrollbar-gutter: stable;
+  }
+  .scroll-dark {
+    --thumb: rgba(255, 255, 255, 0.2);
+  }
+  .scroll-thin,
+  .scroll-thin:hover {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 4px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border: 0;
+  }
+  .scroll-thin:hover::-webkit-scrollbar-thumb,
+  .scroll-thin:focus-within::-webkit-scrollbar-thumb {
+    background-color: var(--thumb);
+  }
+  /* Firefox has no -webkit- rules, so "thin" is the narrowest it offers */
+  @supports not selector(::-webkit-scrollbar) {
+    .scroll-thin {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .scroll-thin:hover,
+    .scroll-thin:focus-within {
+      scrollbar-width: thin;
+      scrollbar-color: var(--thumb) transparent;
+    }
   }
 }
 

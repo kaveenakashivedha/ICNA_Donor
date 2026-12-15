@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { signOutAction } from "~/actions/auth";
-import { MobileNav, SideNav, type NavGroup } from "~/components/side-nav";
+import { MobileNav, Sidebar, type NavGroup } from "~/components/side-nav";
 import { Avatar, Icon, Logo } from "~/components/ui";
 import { hasRole, requireStaff } from "~/lib/auth";
 import { ROLE_LABEL } from "~/lib/format";
@@ -16,24 +16,19 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   ];
   const roles = staff.roles.filter((r) => r !== "donor").map((r) => ROLE_LABEL[r]).join(", ");
 
+  const brand = (
+    <Link href="/staff" aria-label="Staff overview" className="rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50">
+      <Logo light label="Staff workspace" />
+    </Link>
+  );
+  const footer = <p className="border-t border-white/10 px-2 pt-3 text-[12px] text-brand-200">{roles}</p>;
+
   return (
     <div className="min-h-screen bg-canvas">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 bg-brand-950 lg:flex">
-        <div className="flex h-16 items-center px-5">
-          <Link href="/staff" aria-label="Staff overview">
-            <Logo light label="Staff workspace" />
-          </Link>
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-4 [&_a]:text-brand-100 [&_a:hover]:bg-white/10 [&_a:hover]:text-white [&_a[aria-current=page]]:bg-white/15 [&_a[aria-current=page]]:text-white [&_p]:text-brand-300/80 [&_svg]:!text-current">
-          <SideNav groups={groups} root="/staff" />
-        </div>
-        <div className="border-t border-white/10 p-4 text-[12px] text-brand-200">
-          <p>{roles}</p>
-        </div>
-      </aside>
+      <Sidebar groups={groups} root="/staff" theme="dark" brand={brand} footer={footer} />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur sm:px-6">
-          <MobileNav groups={groups} root="/staff" />
+          <MobileNav groups={groups} root="/staff" theme="dark" brand={brand} footer={footer} />
           <span className="hidden text-[13px] text-ink-muted sm:block">
             Staff workspace
           </span>
