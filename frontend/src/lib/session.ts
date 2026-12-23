@@ -17,3 +17,13 @@ export function cookieOptions(maxAge: number) {
     maxAge,
   };
 }
+
+// Holds a sign-in that is under way at Microsoft. Only the callback route receives it.
+export const PENDING_COOKIE = "drp_sign_in";
+export const PENDING_MAX_AGE = 30 * 60; // Time to create an account and find the emailed code
+
+export type PendingSignIn = { state: string; nonce: string; verifier: string; next: string; staff: boolean };
+
+export function pendingCookieOptions(maxAge: number) {
+  return { ...cookieOptions(maxAge), path: "/auth/callback" };
+}

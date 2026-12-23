@@ -48,7 +48,7 @@ Locally, the sign-in pages list test accounts that need no password. They exist 
 | `volunteer@drp.test` | `/staff/sign-in` | Volunteer coordinator |
 | `admin@drp.test` | `/staff/sign-in` | Portal administrator |
 
-Real sign-in uses Microsoft Entra External ID, once ICNA provides the tenant and client IDs.
+Real sign-in uses Microsoft Entra External ID, once ICNA provides the tenant ID, client ID and client secret. The setup is in `infra/README.md`.
 
 ### Payments locally
 

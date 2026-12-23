@@ -40,6 +40,7 @@ jobs:
         env:
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
@@ -60,7 +61,7 @@ jobs:
                 postgresAdminPassword: {value: $db},
                 djangoSecretKey: {value: $key},
                 appSecrets: {value: (env | with_entries(select(.key | IN(
-                  "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET",
+                  "ENTRA_CLIENT_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET",
                   "PAYPAL_WEBHOOK_ID", "SF_USERNAME", "SF_PASSWORD", "SF_SECURITY_TOKEN",
                   "SHAREPOINT_CLIENT_SECRET", "ACS_CONNECTION_STRING")) | select(.value != "")))}
               }}' > "$RUNNER_TEMP/secrets.json"

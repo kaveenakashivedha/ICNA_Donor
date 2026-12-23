@@ -13,7 +13,8 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.dev_accounts import DEV_ACCOUNTS
-from core.entra import EntraUnavailable, InvalidEntraToken, verify_entra_token
+from core import entra
+from core.entra import EntraUnavailable, InvalidEntraToken
 from core.models import DRPRole, PortalUser, UserRole
 from core.views.donor import serialize_user
 
@@ -47,23 +48,19 @@ class PublicAuthView(APIView):
     permission_classes = [AllowAny]
 
 
-class TokenExchangeView(PublicAuthView):
+class EntraSignInView(PublicAuthView):
     """
-    POST /api/v1/auth/token-exchange/  { "entra_token": "<Entra token>" }
-    Exchange a Microsoft Entra token for a DRP session. New people become donors;
+    Turns a verified Microsoft identity into a DRP session. New people become donors;
     staff roles are only ever granted by a Portal Administrator.
     """
 
-    def post(self, request):
-        token = request.data.get("entra_token")
-        if not token or not isinstance(token, str):
-            raise ValidationError({"detail": "entra_token is required"})
+    def sign_in(self, get_identity):
         try:
-            identity = verify_entra_token(token)
+            identity = get_identity()
         except EntraUnavailable as exc:
             raise ServiceUnavailable(str(exc)) from exc
         except InvalidEntraToken as exc:
-            logger.warning("Entra token rejected: %s", exc)
+            logger.warning("Entra sign-in rejected: %s", exc)
             raise AuthenticationFailed("Microsoft sign-in could not be verified.") from exc
 
         # TODO (phase 7): match or create the Salesforce Contact on first sign-in
@@ -90,6 +87,43 @@ class TokenExchangeView(PublicAuthView):
             if user:
                 return user
             raise Conflict("This email is already linked to another account. Contact support.") from exc
+
+
+class TokenExchangeView(EntraSignInView):
+    """POST /api/v1/auth/token-exchange/  { "entra_token": "<Entra token>" }"""
+
+    def post(self, request):
+        token = request.data.get("entra_token")
+        if not token or not isinstance(token, str):
+            raise ValidationError({"detail": "entra_token is required"})
+        return self.sign_in(lambda: entra.verify_entra_token(token))
+
+
+class EntraStartView(PublicAuthView):
+    """
+    GET says whether Microsoft sign-in is on. POST { "sign_up": bool } begins one: the portal
+    keeps state, nonce and verifier in an httpOnly cookie and sends the browser to the url.
+    """
+
+    def get(self, request):
+        enabled = entra.is_configured()
+        return Response({"enabled": enabled, "sign_out_url": entra.sign_out_url() if enabled else None})
+
+    def post(self, request):
+        try:
+            return Response(entra.start_sign_in(sign_up=request.data.get("sign_up") is True))
+        except EntraUnavailable as exc:
+            raise ServiceUnavailable(str(exc)) from exc
+
+
+class EntraFinishView(EntraSignInView):
+    """POST /api/v1/auth/entra/finish/  { "code", "verifier", "nonce" }"""
+
+    def post(self, request):
+        values = [request.data.get(key) for key in ("code", "verifier", "nonce")]
+        if not all(value and isinstance(value, str) for value in values):
+            raise ValidationError({"detail": "code, verifier and nonce are required"})
+        return self.sign_in(lambda: entra.finish_sign_in(*values))
 
 
 class DevLoginView(PublicAuthView):

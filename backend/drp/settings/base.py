@@ -131,6 +131,7 @@ SIMPLE_JWT = {
 # --- Microsoft Entra External ID ---
 ENTRA_TENANT_ID = config("ENTRA_TENANT_ID", default="")
 ENTRA_CLIENT_ID = config("ENTRA_CLIENT_ID", default="")
+ENTRA_CLIENT_SECRET = config("ENTRA_CLIENT_SECRET", default="")
 # External ID tenants use ciamlogin.com. Override these if ICNA uses a custom domain.
 ENTRA_AUTHORITY = config(
     "ENTRA_AUTHORITY", default=f"https://{ENTRA_TENANT_ID}.ciamlogin.com/{ENTRA_TENANT_ID}"

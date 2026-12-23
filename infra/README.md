@@ -66,6 +66,7 @@ You need an Azure subscription and permission to create resources and role assig
    |---|---|
    | `POSTGRES_ADMIN_PASSWORD` | A long random password |
    | `DJANGO_SECRET_KEY` | At least 50 random characters. Changing it later signs everyone out |
+   | `ENTRA_CLIENT_SECRET` | For sign-in, see *Sign-in for donors and staff*. It expires, so note the date |
    | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | When ready |
    | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` | When ready |
    | `SHAREPOINT_CLIENT_SECRET`, `ACS_CONNECTION_STRING` | When ready |
@@ -85,6 +86,20 @@ You need an Azure subscription and permission to create resources and role assig
    - PayPal: `https://<api>/api/v1/payments/webhook/paypal/` with `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.*`, `PAYMENT.REFUND.*` and `CUSTOMER.DISPUTE.*`. Save its ID as `PAYPAL_WEBHOOK_ID`.
 
    Then run **Deploy infrastructure** again to pass them on.
+
+## Sign-in for donors and staff
+
+People sign in and create accounts on Microsoft Entra External ID pages. In ICNA's *external* tenant:
+
+1. Create an app registration. Under **Authentication**, add the **Web** platform with these redirect URIs:
+   - `https://<portal>/auth/callback`
+   - `https://<portal>/sign-in` (where people land after signing out)
+2. Under **Certificates & secrets**, create a client secret and save it as `ENTRA_CLIENT_SECRET`.
+3. Create a **sign-up and sign-in user flow** with *Email one-time passcode* or *Email with password*. Collect the given name and surname, and add the app to the flow.
+4. Under **Token configuration**, add the optional ID token claims `email`, `given_name` and `family_name`.
+5. Put the tenant and client IDs in `main.parameters.json`, then run **Deploy infrastructure**.
+
+`FRONTEND_URL` must be exactly the portal address used in step 1. If the `issuer` in the tenant's OpenID configuration document is not `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0`, set `ENTRA_ISSUER` to it.
 
 ## Every release
 

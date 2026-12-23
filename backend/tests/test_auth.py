@@ -1,8 +1,12 @@
+import base64
+import hashlib
 import time
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
+import requests
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
@@ -33,6 +37,9 @@ def dev_settings(settings):
 @pytest.fixture
 def entra_configured(settings, monkeypatch):
     settings.ENTRA_TENANT_ID, settings.ENTRA_CLIENT_ID, settings.ENTRA_ISSUER = TENANT, CLIENT, ISSUER
+    settings.ENTRA_CLIENT_SECRET = "secret-1"
+    settings.ENTRA_AUTHORITY = f"https://{TENANT}.ciamlogin.com/{TENANT}"
+    settings.FRONTEND_URL = "https://portal.example"
 
     class FakeJwks:
         def get_signing_key_from_jwt(self, token):
@@ -122,6 +129,91 @@ def test_entra_reports_when_not_configured(api, settings):
     settings.ENTRA_TENANT_ID = ""
     response = api.post("/api/v1/auth/token-exchange/", {"entra_token": "x"}, format="json")
     assert response.status_code == 503
+
+
+# --- Entra redirect sign-in and sign-up ---
+
+
+@pytest.fixture
+def token_endpoint(entra_configured, monkeypatch):
+    """Stands in for Microsoft's token endpoint. Set status, body or error to change its answer."""
+    fake = type("Fake", (), {"status": 200, "body": {}, "error": None, "calls": []})()
+    fake.calls = []
+
+    def post(url, data, timeout):
+        fake.calls.append((url, data))
+        if fake.error:
+            raise fake.error
+        response = requests.Response()
+        response.status_code = fake.status
+        response.json = lambda: fake.body
+        return response
+
+    monkeypatch.setattr(entra.requests, "post", post)
+    return fake
+
+
+def finish(api, **overrides):
+    body = {"code": "code-1", "verifier": "verifier-1", "nonce": "nonce-1", **overrides}
+    return api.post("/api/v1/auth/entra/finish/", body, format="json")
+
+
+@pytest.mark.parametrize("sign_up", [False, True])
+def test_entra_start_builds_the_microsoft_address(api, entra_configured, sign_up):
+    data = api.post("/api/v1/auth/entra/", {"sign_up": sign_up}, format="json").data
+    query = {key: value[0] for key, value in parse_qs(urlsplit(data["url"]).query).items()}
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(data["verifier"].encode()).digest()).rstrip(b"=").decode()
+    assert data["url"].startswith(f"https://{TENANT}.ciamlogin.com/{TENANT}/oauth2/v2.0/authorize?")
+    assert query["redirect_uri"] == "https://portal.example/auth/callback"
+    assert (query["state"], query["nonce"], query["code_challenge"]) == (data["state"], data["nonce"], challenge)
+    assert query.get("prompt") == ("create" if sign_up else None)
+    assert data["verifier"] not in data["url"]
+
+
+def test_entra_sign_up_then_sign_in_again(api, token_endpoint):
+    token_endpoint.body = {"id_token": entra_token(nonce="nonce-1")}
+    first, second = finish(api), finish(api)
+    assert first.status_code == second.status_code == 200
+    assert first.data["user"]["roles"] == ["donor"]
+    assert PortalUser.objects.count() == 1
+    url, sent = token_endpoint.calls[0]
+    assert url == f"https://{TENANT}.ciamlogin.com/{TENANT}/oauth2/v2.0/token"
+    assert (sent["code"], sent["code_verifier"], sent["client_secret"]) == ("code-1", "verifier-1", "secret-1")
+
+
+@pytest.mark.parametrize("claims", [{"nonce": "another"}, {}])
+def test_entra_finish_rejects_a_token_from_another_sign_in(api, token_endpoint, claims):
+    token_endpoint.body = {"id_token": entra_token(**claims)}
+    assert finish(api).status_code in (401, 403)
+    assert PortalUser.objects.count() == 0
+
+
+@pytest.mark.parametrize("status, body, expected", [
+    (400, {"error": "invalid_grant"}, (401, 403)),
+    (401, {"error": "invalid_client"}, (503,)),
+    (502, {}, (503,)),
+])
+def test_entra_finish_reports_refusals(api, token_endpoint, status, body, expected):
+    token_endpoint.status, token_endpoint.body = status, body
+    assert finish(api).status_code in expected
+
+
+def test_entra_finish_when_microsoft_is_unreachable(api, token_endpoint):
+    token_endpoint.error = requests.ConnectionError()
+    assert finish(api).status_code == 503
+
+
+def test_entra_finish_needs_every_value(api, token_endpoint):
+    assert finish(api, nonce="").status_code == 400
+    assert not token_endpoint.calls
+
+
+def test_entra_needs_the_secret_too(api, entra_configured, settings):
+    assert api.get("/api/v1/auth/entra/").data["enabled"] is True
+    settings.ENTRA_CLIENT_SECRET = ""
+    assert api.get("/api/v1/auth/entra/").data == {"enabled": False, "sign_out_url": None}
+    assert api.post("/api/v1/auth/entra/", {}, format="json").status_code == 503
+    assert finish(api).status_code == 503
 
 
 # --- Sessions ---
